@@ -72,35 +72,115 @@ export const shareProduct = async (product) => {
   }
 };
 
-export const shareMultipleProductsToWhatsApp = (products, showPrice = true) => {
-  if (!products || products.length === 0) return;
+export const shareMultipleProducts = async (products, showPrice = true) => {
+  if (!products || products.length === 0) return false;
 
-  let message = `🛋️ *AADITYA INDUSTRIES - PRODUCT CATALOG*\n`;
-  message += `━━━━━━━━━━━━━━━━━━━━━\n\n`;
+  try {
+    let shareText = '';
+    const filesArray = [];
+    const nativeFileUris = [];
 
-  products.forEach((p, idx) => {
-    const title = p.title || p.product_name || `Product ${idx + 1}`;
-    const price = p.selling_rate || p.price;
-    message += `*${idx + 1}. ${title.toUpperCase()}*\n`;
-    if (showPrice && price) {
-      message += `💰 *Price:* ₹${Number(price).toLocaleString('en-IN')}\n`;
+    // Process each product and prepare its text + image File
+    for (let idx = 0; idx < products.length; idx++) {
+      const p = products[idx];
+      const title = p.title || p.product_name || `Product ${idx + 1}`;
+      const price = p.selling_rate || p.price;
+
+      shareText += `${idx + 1}. ${title}\n`;
+      if (showPrice && price) {
+        shareText += `Price: ₹${Number(price).toLocaleString('en-IN')}\n`;
+      }
+      if (p.materials) shareText += `Material: ${p.materials}\n`;
+      if (p.dimensions) shareText += `Dimensions: ${p.dimensions}\n`;
+      if (p.description) shareText += `${p.description}\n`;
+      shareText += `\n`;
+
+      const displayImages = p.images || (p.image_url ? [p.image_url] : []);
+      const imageUrl = displayImages.length > 0 ? displayImages[0] : null;
+
+      if (imageUrl) {
+        try {
+          let blob;
+          if (imageUrl.startsWith('data:image')) {
+            const base64Data = imageUrl.split(',')[1];
+            const mimeMatch = imageUrl.match(/^data:(image\/[a-zA-Z+]+);base64,/);
+            const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+            const byteCharacters = atob(base64Data);
+            const byteNumbers = new Array(byteCharacters.length);
+            for (let i = 0; i < byteCharacters.length; i++) {
+              byteNumbers[i] = byteCharacters.charCodeAt(i);
+            }
+            const byteArray = new Uint8Array(byteNumbers);
+            blob = new Blob([byteArray], { type: mimeType });
+          } else {
+            const res = await fetch(imageUrl);
+            blob = await res.blob();
+          }
+
+          const fileExt = blob.type.split('/')[1] || 'jpeg';
+          const fileName = `product_${idx + 1}_${Date.now()}.${fileExt}`;
+
+          if (Capacitor.isNativePlatform()) {
+            const base64Data = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.readAsDataURL(blob);
+              reader.onloadend = () => resolve(reader.result);
+              reader.onerror = reject;
+            });
+
+            const result = await Filesystem.writeFile({
+              path: fileName,
+              data: base64Data,
+              directory: Directory.Cache
+            });
+            nativeFileUris.push(result.uri);
+          } else {
+            const file = new File([blob], fileName, { type: blob.type || 'image/jpeg' });
+            filesArray.push(file);
+          }
+        } catch (imgErr) {
+          console.error(`Failed to fetch image for product ${title}:`, imgErr);
+        }
+      }
     }
-    if (p.category) message += `📁 Category: ${p.category}\n`;
-    if (p.materials) message += `🧱 Material: ${p.materials}\n`;
-    if (p.dimensions) message += `📏 Size: ${p.dimensions}\n`;
-    if (p.description) message += `📝 ${p.description}\n`;
-    if (p.image_url && p.image_url.startsWith('http')) {
-      message += `🖼️ Image: ${p.image_url}\n`;
+
+    shareText = shareText.trim();
+
+    if (Capacitor.isNativePlatform()) {
+      if (nativeFileUris.length > 0) {
+        await Share.share({
+          text: shareText,
+          files: nativeFileUris,
+          dialogTitle: `Share ${products.length} Products`
+        });
+      } else {
+        await Share.share({
+          text: shareText,
+          dialogTitle: `Share ${products.length} Products`
+        });
+      }
+      return true;
+    } else {
+      // Web Share API
+      if (navigator.share) {
+        const shareData = { text: shareText };
+        if (filesArray.length > 0 && navigator.canShare && navigator.canShare({ files: filesArray })) {
+          shareData.files = filesArray;
+        }
+        await navigator.share(shareData);
+        return true;
+      } else {
+        // Fallback for browsers without Web Share API
+        const whatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareText)}`;
+        window.open(whatsappUrl, '_blank');
+        return true;
+      }
     }
-    message += `-------------------------\n\n`;
-  });
-
-  message += `📞 *For Orders & Custom Furniture Inquiries:*\n`;
-  message += `Contact: Aaditya Industries\n`;
-  message += `🌐 https://ipa.aadityaindustries.online`;
-
-  const encodedMessage = encodeURIComponent(message);
-  const whatsappUrl = `https://api.whatsapp.com/send?text=${encodedMessage}`;
-  window.open(whatsappUrl, '_blank');
+  } catch (error) {
+    if (error.name === 'AbortError') return true; // User cancelled share
+    console.error('Error sharing multiple products:', error);
+    throw error;
+  }
 };
+
 

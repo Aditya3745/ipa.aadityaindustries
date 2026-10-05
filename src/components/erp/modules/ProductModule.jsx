@@ -6,7 +6,7 @@ import ProductDetailModal from '../../ProductDetailModal';
 import { compressImageToWebP, convertWebPToJpeg } from '../../../utils/imageUtils';
 
 import { getWatermarkLogo, saveOrSharePDF } from '../../../utils/pdfGenerator';
-import { shareMultipleProductsToWhatsApp } from '../../../utils/shareUtils';
+import { shareMultipleProducts } from '../../../utils/shareUtils';
 import toast from 'react-hot-toast';
 
 const cardStyle = { backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 2px 10px rgba(0,0,0,0.03)' };
@@ -44,16 +44,23 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
     }
   };
 
-  const handleBatchShare = (showPrice = true) => {
+  const handleBatchShare = async (showPrice = true) => {
     setShowShareMenu(false);
     const selectedProds = products.filter(p => selectedProductIds.includes(p.product_id || p.id));
     if (selectedProds.length === 0) {
       toast.error("Please select at least one product to share.");
       return;
     }
-    shareMultipleProductsToWhatsApp(selectedProds, showPrice);
-    toast.success(`Opening WhatsApp with ${selectedProds.length} products!`);
+    const toastId = toast.loading(`Preparing ${selectedProds.length} product images for sharing...`);
+    try {
+      await shareMultipleProducts(selectedProds, showPrice);
+      toast.success(`Shared ${selectedProds.length} products!`, { id: toastId });
+    } catch (err) {
+      console.error("Batch share failed", err);
+      toast.error("Failed to share products", { id: toastId });
+    }
   };
+
 
   const handlePrintCatalog = async (showPrice = true) => {
     setShowPrintMenu(false);
