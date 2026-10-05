@@ -71,3 +71,36 @@ export const shareProduct = async (product) => {
     return false;
   }
 };
+
+export const shareMultipleProductsToWhatsApp = (products, showPrice = true) => {
+  if (!products || products.length === 0) return;
+
+  let message = `🛋️ *AADITYA INDUSTRIES - PRODUCT CATALOG*\n`;
+  message += `━━━━━━━━━━━━━━━━━━━━━\n\n`;
+
+  products.forEach((p, idx) => {
+    const title = p.title || p.product_name || `Product ${idx + 1}`;
+    const price = p.selling_rate || p.price;
+    message += `*${idx + 1}. ${title.toUpperCase()}*\n`;
+    if (showPrice && price) {
+      message += `💰 *Price:* ₹${Number(price).toLocaleString('en-IN')}\n`;
+    }
+    if (p.category) message += `📁 Category: ${p.category}\n`;
+    if (p.materials) message += `🧱 Material: ${p.materials}\n`;
+    if (p.dimensions) message += `📏 Size: ${p.dimensions}\n`;
+    if (p.description) message += `📝 ${p.description}\n`;
+    if (p.image_url && p.image_url.startsWith('http')) {
+      message += `🖼️ Image: ${p.image_url}\n`;
+    }
+    message += `-------------------------\n\n`;
+  });
+
+  message += `📞 *For Orders & Custom Furniture Inquiries:*\n`;
+  message += `Contact: Aaditya Industries\n`;
+  message += `🌐 https://ipa.aadityaindustries.online`;
+
+  const encodedMessage = encodeURIComponent(message);
+  const whatsappUrl = `https://api.whatsapp.com/send?text=${encodedMessage}`;
+  window.open(whatsappUrl, '_blank');
+};
+

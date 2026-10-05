@@ -1,11 +1,30 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Box, Image, Edit2, Share2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Box, Image, Edit2, Share2, Check } from 'lucide-react';
 
 import styles from './ProductCard.module.css';
 import { shareProduct } from '../utils/shareUtils';
 
-const ProductCard = ({ title, description, images, category, badge, materials, dimensions, weight_capacity, colors, index, stock_count, model_3d_url, onEdit, onClick, productData }) => {
+const ProductCard = ({ 
+  title, 
+  description, 
+  images, 
+  category, 
+  badge, 
+  materials, 
+  dimensions, 
+  weight_capacity, 
+  colors, 
+  index, 
+  stock_count, 
+  model_3d_url, 
+  onEdit, 
+  onClick, 
+  productData,
+  isSelected,
+  onToggleSelect,
+  isSelectionMode
+}) => {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [showSpecs, setShowSpecs] = useState(false);
   const [viewMode, setViewMode] = useState('image');
@@ -36,6 +55,14 @@ const ProductCard = ({ title, description, images, category, badge, materials, d
     }
   };
 
+  const handleCardClick = (e) => {
+    if (isSelectionMode && onToggleSelect) {
+      onToggleSelect();
+    } else if (onClick) {
+      onClick(e);
+    }
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -43,23 +70,57 @@ const ProductCard = ({ title, description, images, category, badge, materials, d
       viewport={{ once: true, margin: "-50px" }}
       transition={{ duration: 0.5, delay: index * 0.1 }}
       className={styles.card}
-      onClick={onClick}
-      style={{ cursor: onClick ? 'pointer' : 'default' }}
+      onClick={handleCardClick}
+      style={{ 
+        cursor: 'pointer',
+        border: isSelected ? '2px solid #6366f1' : '1px solid rgba(226, 232, 240, 0.8)',
+        boxShadow: isSelected ? '0 0 16px rgba(99, 102, 241, 0.25)' : undefined,
+        transform: isSelected ? 'translateY(-2px)' : undefined,
+        transition: 'all 0.2s ease',
+        position: 'relative'
+      }}
     >
       <div 
         className={styles.imageContainer} 
         style={{ position: 'relative' }}
       >
+        {onToggleSelect && (
+          <div 
+            onClick={(e) => { e.stopPropagation(); onToggleSelect(); }}
+            style={{
+              position: 'absolute',
+              top: '10px',
+              left: '10px',
+              zIndex: 25,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              background: isSelected ? '#6366f1' : 'rgba(255, 255, 255, 0.95)',
+              color: isSelected ? 'white' : '#64748b',
+              border: isSelected ? 'none' : '2px solid #cbd5e1',
+              borderRadius: '8px',
+              width: '28px',
+              height: '28px',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+              transition: 'all 0.2s ease'
+            }}
+            title={isSelected ? "Deselect" : "Select"}
+          >
+            {isSelected && <Check size={18} strokeWidth={3} />}
+          </div>
+        )}
         {badge && (
           <div style={{ position: 'absolute', top: '10px', right: '10px', background: 'var(--primary)', color: 'white', padding: '4px 10px', borderRadius: '20px', fontSize: '0.75rem', fontWeight: 'bold', zIndex: 10, boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
             {badge}
           </div>
         )}
-        {category && (
+        {category && !onToggleSelect && (
           <div style={{ position: 'absolute', top: '10px', left: '10px', background: 'rgba(255,255,255,0.9)', color: 'var(--text-primary)', padding: '4px 10px', borderRadius: '4px', fontSize: '0.75rem', fontWeight: '600', zIndex: 10 }}>
             {category}
           </div>
         )}
+
         {stock_count !== undefined && stock_count !== null && (
           <div style={{
             position: 'absolute',

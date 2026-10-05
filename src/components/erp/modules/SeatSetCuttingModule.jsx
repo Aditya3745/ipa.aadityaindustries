@@ -14,10 +14,11 @@ const COLOR_PALETTE = [
 
 // Feeded 1 Desk Seat Standard Parts
 const DESK_SEAT_PARTS = [
-  { n: "A", w: 1.5, h: 4, f: 1, s: 1 },
-  { n: "B", w: 4, h: 2, f: 0, s: 1 },
-  { n: "C", w: 2, h: 1.5, f: 0, s: 1 },
-  { n: "D", w: 2, h: 0.5, f: 0, s: 2 }
+  { n: "Sides", w: 1.5, h: 4, f: 1, s: 1 },
+  { n: "Back", w: 4, h: 2, f: 0, s: 1 },
+  { n: "Center", w: 2, h: 1.5, f: 0, s: 1 },
+  { n: "top", w: 2, h: 0.5, f: 0, s: 1 },
+  { n: "Bottom", w: 2, h: 0.5, f: 0, s: 1 }
 ];
 
 function ovl(a, b) {

@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../../supabase';
-import { Plus, Printer } from 'lucide-react';
+import { Plus, Printer, Share2, CheckSquare, Square, X, MessageCircle } from 'lucide-react';
 import ProductCard from '../../ProductCard';
 import ProductDetailModal from '../../ProductDetailModal';
 import { compressImageToWebP, convertWebPToJpeg } from '../../../utils/imageUtils';
 
-
 import { getWatermarkLogo, saveOrSharePDF } from '../../../utils/pdfGenerator';
+import { shareMultipleProductsToWhatsApp } from '../../../utils/shareUtils';
 import toast from 'react-hot-toast';
 
 const cardStyle = { backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 2px 10px rgba(0,0,0,0.03)' };
@@ -15,14 +15,57 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
   const [previewProduct, setPreviewProduct] = useState(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [showPrintMenu, setShowPrintMenu] = useState(false);
+  const [showShareMenu, setShowShareMenu] = useState(false);
+  
+  // Multi-select state
+  const [selectedProductIds, setSelectedProductIds] = useState([]);
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+
+  const toggleProductSelection = (id) => {
+    setSelectedProductIds(prev => {
+      if (prev.includes(id)) {
+        const updated = prev.filter(item => item !== id);
+        if (updated.length === 0) setIsSelectionMode(false);
+        return updated;
+      } else {
+        setIsSelectionMode(true);
+        return [...prev, id];
+      }
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedProductIds.length === products.length) {
+      setSelectedProductIds([]);
+      setIsSelectionMode(false);
+    } else {
+      setSelectedProductIds(products.map(p => p.product_id || p.id));
+      setIsSelectionMode(true);
+    }
+  };
+
+  const handleBatchShare = (showPrice = true) => {
+    setShowShareMenu(false);
+    const selectedProds = products.filter(p => selectedProductIds.includes(p.product_id || p.id));
+    if (selectedProds.length === 0) {
+      toast.error("Please select at least one product to share.");
+      return;
+    }
+    shareMultipleProductsToWhatsApp(selectedProds, showPrice);
+    toast.success(`Opening WhatsApp with ${selectedProds.length} products!`);
+  };
 
   const handlePrintCatalog = async (showPrice = true) => {
     setShowPrintMenu(false);
     setIsGeneratingPdf(true);
     try {
       toast.loading("Preparing catalog images...", { id: "catalog-toast" });
+      const targetProducts = selectedProductIds.length > 0 
+        ? products.filter(p => selectedProductIds.includes(p.product_id || p.id))
+        : products;
+
       const preparedProducts = await Promise.all(
-        products.map(async (p) => {
+        targetProducts.map(async (p) => {
           const rawImg = (p.images && p.images.length > 0) ? p.images[0] : (p.image_url || '');
           const convertedImg = await convertWebPToJpeg(rawImg);
           return {
@@ -51,73 +94,216 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
   return (
     <div style={cardStyle}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }} className="hide-on-print">
-        <h2 style={{ fontSize: '1.25rem', margin: 0 }}>Product Catalog</h2>
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-            {/* Print Catalog Dropdown */}
+        <div>
+          <h2 style={{ fontSize: '1.25rem', margin: 0 }}>Product Catalog</h2>
+          {selectedProductIds.length > 0 && (
+            <span style={{ fontSize: '0.8rem', color: '#6366f1', fontWeight: 'bold' }}>
+              {selectedProductIds.length} of {products.length} products selected
+            </span>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          {/* Multi-Select Toggle Button */}
+          <button
+            onClick={() => {
+              if (isSelectionMode) {
+                setSelectedProductIds([]);
+                setIsSelectionMode(false);
+              } else {
+                setIsSelectionMode(true);
+              }
+            }}
+            style={{ 
+              display: 'flex', 
+              alignItems: 'center', 
+              gap: '0.4rem', 
+              padding: '0.5rem 0.85rem', 
+              background: isSelectionMode ? '#e0e7ff' : '#f8fafc', 
+              color: isSelectionMode ? '#4338ca' : '#475569', 
+              border: `1px solid ${isSelectionMode ? '#a5b4fc' : '#cbd5e1'}`, 
+              borderRadius: '8px', 
+              cursor: 'pointer', 
+              fontWeight: '600',
+              fontSize: '0.875rem' 
+            }}
+          >
+            {isSelectionMode ? <CheckSquare size={16} color="#4338ca" /> : <Square size={16} />} 
+            {isSelectionMode ? 'Cancel Selection' : 'Select Items'}
+          </button>
+
+          {/* Share Selected on WhatsApp Dropdown */}
+          {selectedProductIds.length > 0 && (
             <div style={{ position: 'relative' }}>
               <button
-                onClick={() => setShowPrintMenu(prev => !prev)}
-                disabled={isGeneratingPdf}
-                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', background: '#f1f5f9', color: '#0f172a', border: '1px solid #cbd5e1', borderRadius: '8px', cursor: isGeneratingPdf ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}
+                onClick={() => setShowShareMenu(prev => !prev)}
+                style={{ 
+                  display: 'flex', 
+                  alignItems: 'center', 
+                  gap: '0.4rem', 
+                  padding: '0.5rem 1rem', 
+                  background: '#25D366', 
+                  color: 'white', 
+                  border: 'none', 
+                  borderRadius: '8px', 
+                  cursor: 'pointer', 
+                  fontWeight: 'bold',
+                  boxShadow: '0 2px 8px rgba(37,211,102,0.3)',
+                  fontSize: '0.875rem' 
+                }}
               >
-                <Printer size={16} /> {isGeneratingPdf ? 'Generating...' : 'Print Catalog ▾'}
+                <MessageCircle size={16} /> Share to WhatsApp ({selectedProductIds.length}) ▾
               </button>
-              {showPrintMenu && (
-                <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, background: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', zIndex: 100, minWidth: '190px', overflow: 'hidden' }}>
+              {showShareMenu && (
+                <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, background: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', zIndex: 100, minWidth: '200px', overflow: 'hidden' }}>
                   <button
-                    onClick={() => handlePrintCatalog(true)}
+                    onClick={() => handleBatchShare(true)}
                     style={{ width: '100%', padding: '0.75rem 1rem', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: '0.875rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem', borderBottom: '1px solid #f1f5f9' }}
                     onMouseEnter={e => e.currentTarget.style.background = '#f8fafc'}
                     onMouseLeave={e => e.currentTarget.style.background = 'none'}
                   >
-                    💰 With Price
+                    💰 Share With Price
                   </button>
                   <button
-                    onClick={() => handlePrintCatalog(false)}
+                    onClick={() => handleBatchShare(false)}
                     style={{ width: '100%', padding: '0.75rem 1rem', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: '0.875rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
                     onMouseEnter={e => e.currentTarget.style.background = '#f8fafc'}
                     onMouseLeave={e => e.currentTarget.style.background = 'none'}
                   >
-                    🙈 Without Price
+                    🙈 Share Without Price
                   </button>
                 </div>
               )}
             </div>
-            <button onClick={() => setModalConfig({ isOpen: true, type: 'product' })} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', background: 'var(--primary)', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}><Plus size={16} /> Add</button>
+          )}
+
+          {/* Print Catalog Dropdown */}
+          <div style={{ position: 'relative' }}>
+            <button
+              onClick={() => setShowPrintMenu(prev => !prev)}
+              disabled={isGeneratingPdf}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', background: '#f1f5f9', color: '#0f172a', border: '1px solid #cbd5e1', borderRadius: '8px', cursor: isGeneratingPdf ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}
+            >
+              <Printer size={16} /> {isGeneratingPdf ? 'Generating...' : (selectedProductIds.length > 0 ? `Print PDF (${selectedProductIds.length}) ▾` : 'Print Catalog ▾')}
+            </button>
+            {showPrintMenu && (
+              <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, background: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', zIndex: 100, minWidth: '190px', overflow: 'hidden' }}>
+                <button
+                  onClick={() => handlePrintCatalog(true)}
+                  style={{ width: '100%', padding: '0.75rem 1rem', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: '0.875rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem', borderBottom: '1px solid #f1f5f9' }}
+                  onMouseEnter={e => e.currentTarget.style.background = '#f8fafc'}
+                  onMouseLeave={e => e.currentTarget.style.background = 'none'}
+                >
+                  💰 With Price
+                </button>
+                <button
+                  onClick={() => handlePrintCatalog(false)}
+                  style={{ width: '100%', padding: '0.75rem 1rem', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: '0.875rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                  onMouseEnter={e => e.currentTarget.style.background = '#f8fafc'}
+                  onMouseLeave={e => e.currentTarget.style.background = 'none'}
+                >
+                  🙈 Without Price
+                </button>
+              </div>
+            )}
+          </div>
+          <button onClick={() => setModalConfig({ isOpen: true, type: 'product' })} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', background: 'var(--primary)', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}><Plus size={16} /> Add</button>
+        </div>
+      </div>
+
+      {/* Sticky Floating Action Bar when Items are Selected */}
+      {selectedProductIds.length > 0 && (
+        <div style={{
+          position: 'sticky',
+          top: '12px',
+          zIndex: 90,
+          background: 'rgba(15, 23, 42, 0.92)',
+          backdropFilter: 'blur(12px)',
+          color: 'white',
+          padding: '0.75rem 1.25rem',
+          borderRadius: '12px',
+          marginBottom: '1.25rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.3)',
+          flexWrap: 'wrap',
+          gap: '0.75rem'
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+            <button
+              onClick={toggleSelectAll}
+              style={{ background: 'rgba(255,255,255,0.15)', color: 'white', border: 'none', padding: '0.4rem 0.8rem', borderRadius: '6px', fontSize: '0.8rem', fontWeight: '600', cursor: 'pointer' }}
+            >
+              {selectedProductIds.length === products.length ? 'Deselect All' : 'Select All'}
+            </button>
+            <span style={{ fontSize: '0.9rem', fontWeight: '600' }}>
+              ✓ <strong style={{ color: '#818cf8' }}>{selectedProductIds.length}</strong> items selected
+            </span>
           </div>
 
-      </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <button
+              onClick={() => handleBatchShare(true)}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.45rem 0.85rem', background: '#25D366', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.8rem' }}
+            >
+              <MessageCircle size={14} /> WhatsApp (With Price)
+            </button>
+            <button
+              onClick={() => handleBatchShare(false)}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.45rem 0.85rem', background: '#0284c7', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.8rem' }}
+            >
+              <MessageCircle size={14} /> WhatsApp (No Price)
+            </button>
+            <button
+              onClick={() => { setSelectedProductIds([]); setIsSelectionMode(false); }}
+              style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', padding: '4px' }}
+              title="Clear selection"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+      )}
       
       <div className="catalog-cover">
         <img src="/logo.png" alt="Aaditya Industries Logo" style={{ maxWidth: '400px', width: '80%', height: 'auto' }} />
       </div>
 
       <div className="product-module-grid">
-        {products.map((product, index) => (
-          <ProductCard
-            key={product.product_id || product.id}
-            index={index}
-            isCompact={true}
-            onEdit={() => setModalConfig({ isOpen: true, type: 'product', editData: product })}
-            title={product.title || product.product_name}
-            description={product.description}
-            images={product.images || (product.image_url ? [product.image_url] : [])}
-            category={product.category}
-            badge={product.badge}
-            materials={product.materials}
-            dimensions={product.dimensions}
-            weight_capacity={product.weight_capacity}
-            colors={product.colors}
-            stock_count={product.stock_count}
-            model_3d_url={product.model_3d_url}
-            onClick={() => setPreviewProduct(product)}
-            productData={product}
-          />
-        ))}
+        {products.map((product, index) => {
+          const prodId = product.product_id || product.id;
+          const isSelected = selectedProductIds.includes(prodId);
+          return (
+            <ProductCard
+              key={prodId}
+              index={index}
+              isCompact={true}
+              onEdit={() => setModalConfig({ isOpen: true, type: 'product', editData: product })}
+              title={product.title || product.product_name}
+              description={product.description}
+              images={product.images || (product.image_url ? [product.image_url] : [])}
+              category={product.category}
+              badge={product.badge}
+              materials={product.materials}
+              dimensions={product.dimensions}
+              weight_capacity={product.weight_capacity}
+              colors={product.colors}
+              stock_count={product.stock_count}
+              model_3d_url={product.model_3d_url}
+              onClick={() => setPreviewProduct(product)}
+              productData={product}
+              isSelected={isSelected}
+              onToggleSelect={() => toggleProductSelection(prodId)}
+              isSelectionMode={isSelectionMode}
+            />
+          );
+        })}
       </div>
       {products.length === 0 && <p style={{ padding: '1rem', color: '#64748b' }}>No products found.</p>}
 
       {previewProduct && (
+
         <ProductDetailModal 
           product={previewProduct} 
           suppliers={suppliers}
