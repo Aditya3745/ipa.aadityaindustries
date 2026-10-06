@@ -12,6 +12,7 @@ import AdminLogin from './pages/AdminLogin';
 import AdminDashboard from './pages/AdminDashboard';
 import ProtectedRoute from './components/ProtectedRoute';
 import { subscribeToPush } from './utils/pushService';
+import { recordLoginSession } from './utils/deviceTracker';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -26,8 +27,11 @@ function App() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const toggleDrawer = () => setIsDrawerOpen(!isDrawerOpen);
 
-  // Auto-subscribe to push notifications (works without login)
+  // Auto-subscribe to push notifications (works without login) & record device activity
   useEffect(() => {
+    // Record active device session
+    recordLoginSession(localStorage.getItem('adminEmail') || 'ERP Active User').catch(console.error);
+
     // Small delay so user sees the app first before permission prompt
     const timer = setTimeout(() => {
       subscribeToPush().catch(console.error);

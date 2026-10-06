@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabase';
 import { useNavigate } from 'react-router-dom';
+import { recordLoginSession } from '../utils/deviceTracker';
 
 const AdminLogin = () => {
   const [email, setEmail] = useState('');
@@ -41,6 +42,9 @@ const AdminLogin = () => {
         localStorage.removeItem('adminEmail');
         localStorage.removeItem('adminPassword');
       }
+
+      // Record device login session
+      recordLoginSession(email).catch(console.error);
 
       navigate('/admin/dashboard');
     } catch (err) {
