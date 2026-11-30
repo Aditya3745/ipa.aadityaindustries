@@ -3,7 +3,7 @@ import { supabase } from '../../../supabase';
 import {
   PhoneCall, Plus, Bell, CheckCircle, XCircle, Clock, AlertTriangle,
   Edit2, Trash2, RefreshCw, MessageSquare, User, X, Package,
-  ShoppingCart, Send, Calculator, FileText
+  ShoppingCart, Send, Calculator, FileText, Zap, Flame, Tag, Calendar, MapPin, Navigation, ExternalLink
 } from 'lucide-react';
 import ModalWrapper from '../../ModalWrapper';
 import FormActions from '../../FormActions';
@@ -25,20 +25,166 @@ const todayStr = () => new Date().toISOString().split('T')[0];
 const daysDiff = (d) => { if (!d) return null; return Math.ceil((new Date(d) - new Date(todayStr())) / 86400000); };
 const formatDate = (d) => { if (!d) return '---'; return new Date(d + 'T00:00:00').toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }); };
 
-// ── WhatsApp helper ────────────────────────────────────────────────
-const openWhatsApp = (item) => {
+// ── Location Helper Functions ────────────────────────────────────────
+export const getLocation = (item) => {
+  if (item?.location && typeof item.location === 'string' && item.location.trim()) {
+    return item.location.trim();
+  }
+  if (!item?.notes || typeof item.notes !== 'string') return '';
+  const match = item.notes.match(/(?:\[?📍\s*Location:\s*([^\]\n\r]+)\]?)|(?:^|\n)Location:\s*([^\n\r]+)/i);
+  if (match) {
+    return (match[1] || match[2] || '').trim();
+  }
+  return '';
+};
+
+export const getDisplayNotes = (notes) => {
+  if (!notes || typeof notes !== 'string') return '';
+  return notes.replace(/\[?📍\s*Location:\s*[^\]\n\r]+\]?/gi, '').trim();
+};
+
+export const cleanNotesForEdit = (notes) => {
+  if (!notes || typeof notes !== 'string') return '';
+  return notes.replace(/\[?📍\s*Location:\s*[^\]\n\r]+\]?/gi, '').trim();
+};
+
+export const isGoogleMapsLink = (locStr) => {
+  if (!locStr || typeof locStr !== 'string') return false;
+  return /maps\.google|goo\.gl\/maps|maps\.app\.goo\.gl|google\.com\/maps/i.test(locStr);
+};
+
+export const getDisplayLocation = (locStr) => {
+  if (!locStr) return '';
+  if (isGoogleMapsLink(locStr) || locStr.startsWith('http://') || locStr.startsWith('https://')) {
+    return 'Google Map Pin';
+  }
+  return locStr;
+};
+
+export const getGoogleMapsUrl = (locStr) => {
+  if (!locStr || typeof locStr !== 'string') return '#';
+  const trimmed = locStr.trim();
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(trimmed)}`;
+};
+
+// ── WhatsApp Multi-Template Generator ───────────────────────────────
+const getWhatsAppTemplates = (item) => {
   const items = Array.isArray(item.items) ? item.items : [];
   const totalPrice = items.reduce((sum, it) => sum + (Number(it.unit_price || 0) * Number(it.quantity || 1)), 0);
+  const loc = getLocation(item);
+  const locStr = loc ? `📍 Delivery Location: ${loc}\n` : '';
   const products = items.length > 0
     ? items.map(it => `  - ${it.product_name} x${it.quantity}${it.unit_price ? ` (@ ₹${Number(it.unit_price).toLocaleString('en-IN')})` : ''}`).join('\n')
     : '';
-  const totalStr = totalPrice > 0 ? `\n*Total Deal Amount: ₹${totalPrice.toLocaleString('en-IN')}*\n` : '';
-  const msg = `Namaste ${item.customer_name} ji 🙏\n\nAaditya Industries ki taraf se aapka follow-up karna tha.\n${products ? `\nAapke required products:\n${products}\n` : ''}${totalStr}\nKya aap abhi order confirm karna chahenge?\n\nHamse contact karein — dhanyawad! 😊`;
-  const phone = item.contact_number?.replace(/\D/g, '');
-  const url = phone
-    ? `https://wa.me/91${phone}?text=${encodeURIComponent(msg)}`
-    : `https://wa.me/?text=${encodeURIComponent(msg)}`;
-  window.open(url, '_blank');
+  const totalStr = totalPrice > 0 ? `*Total Deal Amount: ₹${totalPrice.toLocaleString('en-IN')}*` : '';
+
+  return [
+    {
+      id: 'general',
+      title: '🤝 Standard Polite Follow-Up',
+      desc: 'Regular order status inquiry',
+      text: `Namaste ${item.customer_name} ji 🙏\n\nAaditya Industries ki taraf se aapka follow-up karna tha.\n${products ? `\nAapke required products:\n${products}\n` : ''}${totalStr ? `\n${totalStr}\n` : ''}${locStr ? `${locStr}\n` : ''}Kya aap abhi order confirm karna chahenge?\n\nHamse contact karein — dhanyawad! 😊`
+    },
+    {
+      id: 'quote',
+      title: '📄 Detailed Quote & Specs',
+      desc: 'Complete items and specs breakdown',
+      text: `Namaste ${item.customer_name} ji 🙏\n\nAaditya Industries se aapka formal quotation update:\n${products ? `\nSelected Items:\n${products}\n` : ''}${totalStr ? `\n${totalStr}\n` : ''}${locStr ? `${locStr}` : ''}Material Quality: Premium Industrial Grade Finishing.\nExpected Delivery: ${item.expected_date ? formatDate(item.expected_date) : 'As per schedule'}.\n\nKripya confirm karein taaki hum manufacturing order confirm kar sakein.`
+    },
+    {
+      id: 'advance',
+      title: '💳 Advance Token Reminder',
+      desc: 'To begin factory fabrication',
+      text: `Namaste ${item.customer_name} ji 🙏\n\nAaditya Industries reminder: Aapke order ka production line start karne ke liye advance payment required hai.\n${totalStr ? `\n${totalStr}\n` : ''}${locStr ? `${locStr}` : ''}\nKripya transfer karke receipt share karein. Dhanyawad!`
+    },
+    {
+      id: 'offer',
+      title: '🔥 Priority Factory Slot',
+      desc: 'Urgent closing offer',
+      text: `Namaste ${item.customer_name} ji 🙏\n\nAaditya Industries se quick update: Agar aap aaj apna order confirm karte hain to aapko priority dispatch slot allot ho jayega!\n${totalStr ? `\n${totalStr}\n` : ''}${locStr ? `${locStr}` : ''}\nReply karke confirm karein.`
+    }
+  ];
+};
+
+// ── WhatsApp Multi-Template Modal ────────────────────────────────────
+const WhatsAppTemplateModal = ({ item, onClose }) => {
+  const templates = getWhatsAppTemplates(item);
+  const [selectedId, setSelectedId] = useState('general');
+  const [customText, setCustomText] = useState(templates[0].text);
+
+  const handleSelectTemplate = (tmpl) => {
+    setSelectedId(tmpl.id);
+    setCustomText(tmpl.text);
+  };
+
+  const handleSend = () => {
+    const phone = item.contact_number?.replace(/\D/g, '');
+    const url = phone
+      ? `https://wa.me/91${phone}?text=${encodeURIComponent(customText)}`
+      : `https://wa.me/?text=${encodeURIComponent(customText)}`;
+    window.open(url, '_blank');
+    onClose();
+  };
+
+  return (
+    <ModalWrapper title={`💬 WhatsApp Follow-Up: ${item.customer_name}`} onClose={onClose} maxWidth="560px">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div>
+          <label style={{ ...labelStyle, marginBottom: '0.4rem' }}>Select Ready Message Template</label>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.5rem' }}>
+            {templates.map(t => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => handleSelectTemplate(t)}
+                style={{
+                  padding: '0.6rem 0.75rem',
+                  borderRadius: '8px',
+                  border: selectedId === t.id ? '2px solid #10b981' : '1px solid #e2e8f0',
+                  backgroundColor: selectedId === t.id ? '#ecfdf5' : '#f8fafc',
+                  textAlign: 'left',
+                  cursor: 'pointer'
+                }}
+              >
+                <div style={{ fontSize: '0.8rem', fontWeight: 700, color: selectedId === t.id ? '#065f46' : '#1e293b' }}>{t.title}</div>
+                <div style={{ fontSize: '0.7rem', color: '#64748b', marginTop: '2px' }}>{t.desc}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label style={labelStyle}>Preview & Edit Message Before Sending</label>
+          <textarea
+            rows={7}
+            style={{ ...inputStyle, width: '100%', resize: 'vertical', fontFamily: 'inherit', fontSize: '0.825rem', lineHeight: '1.4' }}
+            value={customText}
+            onChange={(e) => setCustomText(e.target.value)}
+          />
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', borderTop: '1px solid #f1f5f9', paddingTop: '0.75rem' }}>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{ padding: '0.5rem 1rem', border: '1px solid #e2e8f0', borderRadius: '8px', backgroundColor: 'white', color: '#64748b', fontSize: '0.85rem', fontWeight: 600, cursor: 'pointer' }}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleSend}
+            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 1.25rem', backgroundColor: '#10b981', border: 'none', borderRadius: '8px', color: 'white', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer' }}
+          >
+            <Send size={15} /> Send on WhatsApp
+          </button>
+        </div>
+      </div>
+    </ModalWrapper>
+  );
 };
 
 // ── Alert Banner ──────────────────────────────────────────────────
@@ -69,12 +215,161 @@ const AlertBanner = ({ followups, onEnableNotifications }) => {
   );
 };
 
+// ── Daily Priority Action Queue (Action Hub) ────────────────────────
+const DailyActionHub = ({ followups, onOpenWhatsApp, onQuickReschedule, onAddQuickTag, onStatusChange }) => {
+  const t = todayStr();
+  const priorityItems = followups.filter(
+    f => f.next_followup_date && f.next_followup_date <= t && f.status !== 'nahi_aayega' && f.status !== 'confirmed'
+  );
+
+  if (priorityItems.length === 0) return null;
+
+  return (
+    <div style={{ backgroundColor: '#ffffff', border: '2px solid #6366f1', borderRadius: '12px', padding: '1rem', marginBottom: '1.25rem', boxShadow: '0 4px 15px rgba(99,102,241,0.08)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div style={{ width: '28px', height: '28px', borderRadius: '8px', backgroundColor: '#e0e7ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Zap size={16} color="#4f46e5" />
+          </div>
+          <div>
+            <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#1e1b4b', margin: 0 }}>
+              ⚡ Daily Priority Action Queue ({priorityItems.length} Actions Due)
+            </h3>
+            <span style={{ fontSize: '0.75rem', color: '#6366f1' }}>Fast call, ready WhatsApp templates, 1-click reschedule & tags</span>
+          </div>
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+        {priorityItems.map(item => {
+          const isOver = item.next_followup_date && item.next_followup_date < t;
+          const itemsArr = Array.isArray(item.items) ? item.items : [];
+          const totalVal = itemsArr.reduce((sum, it) => sum + (Number(it.unit_price || 0) * Number(it.quantity || 1)), 0);
+          const itemLoc = getLocation(item);
+          const displayNotes = getDisplayNotes(item.notes);
+
+          return (
+            <div
+              key={item.id}
+              style={{
+                backgroundColor: isOver ? '#fff1f2' : '#f8fafc',
+                border: `1px solid ${isOver ? '#fecdd3' : '#e2e8f0'}`,
+                borderRadius: '10px',
+                padding: '0.75rem',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '0.75rem'
+              }}
+            >
+              <div style={{ minWidth: '160px', flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontWeight: 800, color: '#0f172a', fontSize: '0.9rem' }}>{item.customer_name}</span>
+                  <span style={{ fontSize: '0.68rem', fontWeight: 700, padding: '0.15rem 0.45rem', borderRadius: '12px', backgroundColor: isOver ? '#ffe4e6' : '#fef3c7', color: isOver ? '#e11d48' : '#b45309' }}>
+                    {isOver ? '🔥 Overdue' : '⏰ Due Today'}
+                  </span>
+                  {totalVal > 0 && (
+                    <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#059669', backgroundColor: '#ecfdf5', padding: '0.15rem 0.4rem', borderRadius: '6px' }}>
+                      ₹{totalVal.toLocaleString('en-IN')}
+                    </span>
+                  )}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
+                  {item.contact_number && (
+                    <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
+                      📞 {item.contact_number}
+                    </span>
+                  )}
+                  {itemLoc && (
+                    <a
+                      href={getGoogleMapsUrl(itemLoc)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={e => e.stopPropagation()}
+                      style={{ fontSize: '0.72rem', color: '#e11d48', backgroundColor: '#ffe4e6', border: '1px solid #fecdd3', padding: '0.1rem 0.4rem', borderRadius: '4px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.2rem', textDecoration: 'none' }}
+                      title="Google Maps mein open karein"
+                    >
+                      <MapPin size={11} color="#e11d48" /> {getDisplayLocation(itemLoc)} <ExternalLink size={9} />
+                    </a>
+                  )}
+                </div>
+                {displayNotes && (
+                  <div style={{ fontSize: '0.72rem', color: '#475569', marginTop: '0.2rem', fontStyle: 'italic' }}>
+                    "{displayNotes}"
+                  </div>
+                )}
+              </div>
+
+              {/* Fast Action Buttons */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                {item.contact_number && (
+                  <a
+                    href={'tel:' + item.contact_number}
+                    style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', padding: '0.4rem 0.65rem', backgroundColor: '#e0e7ff', border: '1px solid #c7d2fe', borderRadius: '6px', color: '#4338ca', fontSize: '0.75rem', fontWeight: 700, textDecoration: 'none' }}
+                  >
+                    <PhoneCall size={12} /> Call
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onOpenWhatsApp(item)}
+                  style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', padding: '0.4rem 0.65rem', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '6px', color: '#047857', fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  <Send size={12} /> WhatsApp
+                </button>
+
+                {/* 1-Click Reschedule */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+                  <button
+                    type="button"
+                    onClick={() => onQuickReschedule(item, 1)}
+                    style={{ padding: '0.4rem 0.45rem', backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '6px', color: '#334155', fontSize: '0.7rem', fontWeight: 600, cursor: 'pointer' }}
+                    title="Reschedule by +1 day"
+                  >
+                    +1d
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onQuickReschedule(item, 3)}
+                    style={{ padding: '0.4rem 0.45rem', backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '6px', color: '#334155', fontSize: '0.7rem', fontWeight: 600, cursor: 'pointer' }}
+                    title="Reschedule by +3 days"
+                  >
+                    +3d
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onQuickReschedule(item, 7)}
+                    style={{ padding: '0.4rem 0.45rem', backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '6px', color: '#334155', fontSize: '0.7rem', fontWeight: 600, cursor: 'pointer' }}
+                    title="Reschedule by +7 days"
+                  >
+                    +7d
+                  </button>
+                </div>
+
+                {/* Quick Status */}
+                <button
+                  type="button"
+                  onClick={() => onStatusChange(item.id, 'aayega')}
+                  style={{ padding: '0.4rem 0.55rem', backgroundColor: '#ecfdf5', border: '1px solid #10b981', borderRadius: '6px', color: '#047857', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  ✓ Aayega
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 const dBox = { backgroundColor: 'white', border: '1px solid #f1f5f9', borderRadius: '8px', padding: '0.45rem 0.6rem' };
 const dLbl = { display: 'block', fontSize: '0.68rem', color: '#94a3b8', fontWeight: 600, marginBottom: '0.15rem' };
 const dVal = { display: 'block', fontSize: '0.88rem', fontWeight: 700, color: '#0f172a' };
 
 // ── Follow-up Card ────────────────────────────────────────────────
-const FollowUpCard = ({ item, onEdit, onDelete, onStatusChange, onConvertToSale, onGenerateQuotation }) => {
+const FollowUpCard = ({ item, onEdit, onDelete, onStatusChange, onConvertToSale, onGenerateQuotation, onOpenWhatsApp, onQuickReschedule, onAddQuickTag }) => {
   const cfg  = STATUS_CONFIG[item.status] || STATUS_CONFIG.pending;
   const SI   = cfg.icon;
   const t    = todayStr();
@@ -83,6 +378,10 @@ const FollowUpCard = ({ item, onEdit, onDelete, onStatusChange, onConvertToSale,
   const diff = daysDiff(item.next_followup_date);
   const items = Array.isArray(item.items) ? item.items : [];
   const totalPrice = items.reduce((sum, it) => sum + (Number(it.unit_price || 0) * Number(it.quantity || 1)), 0);
+  const itemLoc = getLocation(item);
+  const displayNotes = getDisplayNotes(item.notes);
+
+  const QUICK_TAGS = ['Price Discussed', 'Sample Sent', 'Call Tomorrow', 'Order Ready'];
 
   return (
     <div style={{ backgroundColor: 'white', borderRadius: '12px', padding: '1.25rem', border: `1px solid ${over?'#fecaca':due?'#fde68a':'#f1f5f9'}`, boxShadow: over?'0 2px 12px rgba(239,68,68,0.08)':due?'0 2px 12px rgba(245,158,11,0.10)':'0 2px 8px rgba(0,0,0,0.04)', position: 'relative', overflow: 'hidden' }}>
@@ -95,7 +394,25 @@ const FollowUpCard = ({ item, onEdit, onDelete, onStatusChange, onConvertToSale,
             <User size={14} color="#6366f1" />
             <span style={{ fontSize: '1rem', fontWeight: 700, color: '#0f172a' }}>{item.customer_name}</span>
           </div>
-          {item.contact_number && <a href={'tel:'+item.contact_number} style={{ fontSize: '0.8rem', color: '#10b981', textDecoration: 'none', fontWeight: 500 }}>{item.contact_number}</a>}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+            {item.contact_number && (
+              <a href={'tel:'+item.contact_number} style={{ fontSize: '0.8rem', color: '#10b981', textDecoration: 'none', fontWeight: 500 }}>
+                📞 {item.contact_number}
+              </a>
+            )}
+            {itemLoc && (
+              <a
+                href={getGoogleMapsUrl(itemLoc)}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={e => e.stopPropagation()}
+                style={{ fontSize: '0.75rem', color: '#e11d48', backgroundColor: '#ffe4e6', border: '1px solid #fecdd3', padding: '0.15rem 0.5rem', borderRadius: '5px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '0.25rem', textDecoration: 'none' }}
+                title="Google Maps mein open karein"
+              >
+                <MapPin size={12} color="#e11d48" /> {getDisplayLocation(itemLoc)} <ExternalLink size={10} />
+              </a>
+            )}
+          </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.3rem 0.65rem', borderRadius: '20px', backgroundColor: cfg.bg, border: `1px solid ${cfg.color}33` }}>
           <SI size={12} color={cfg.color} />
@@ -151,27 +468,51 @@ const FollowUpCard = ({ item, onEdit, onDelete, onStatusChange, onConvertToSale,
 
       {item.last_checked_on && <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginBottom: '0.65rem' }}>Last checked: {formatDate(item.last_checked_on)}</div>}
 
-      {item.notes && (
+      {displayNotes && (
         <div style={{ fontSize: '0.8rem', color: '#475569', backgroundColor: '#f8fafc', borderRadius: '6px', padding: '0.5rem 0.65rem', marginBottom: '0.75rem', display: 'flex', gap: '0.4rem', alignItems: 'flex-start' }}>
           <MessageSquare size={12} color="#94a3b8" style={{ marginTop: '2px', flexShrink: 0 }} />
-          <span>{item.notes}</span>
+          <span>{displayNotes}</span>
         </div>
       )}
 
-      {/* Quick status row */}
-      <div style={{ display: 'flex', gap: '0.3rem', flexWrap: 'wrap', marginBottom: '0.65rem' }}>
-        {Object.entries(STATUS_CONFIG).map(([key, val]) => (
-          <button key={key} onClick={() => onStatusChange(item.id, key)}
-            style={{ padding: '0.22rem 0.5rem', borderRadius: '6px', border: `1px solid ${item.status===key?val.color:'#e2e8f0'}`, background: item.status===key?val.bg:'white', color: item.status===key?val.color:'#64748b', fontSize: '0.68rem', fontWeight: 600, cursor: 'pointer' }}>
-            {val.label}
+      {/* 1-Click Quick Tag Shortcuts */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap', marginBottom: '0.65rem' }}>
+        <span style={{ fontSize: '0.65rem', color: '#94a3b8', fontWeight: 600 }}>Quick Tag:</span>
+        {QUICK_TAGS.map(tag => (
+          <button
+            key={tag}
+            type="button"
+            onClick={() => onAddQuickTag && onAddQuickTag(item, tag)}
+            style={{ padding: '0.15rem 0.4rem', borderRadius: '4px', border: '1px dashed #cbd5e1', backgroundColor: '#f8fafc', color: '#475569', fontSize: '0.65rem', cursor: 'pointer' }}
+          >
+            + {tag}
           </button>
         ))}
       </div>
 
+      {/* Quick status row + Reschedule Buttons */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.3rem', flexWrap: 'wrap', marginBottom: '0.65rem' }}>
+        <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
+          {Object.entries(STATUS_CONFIG).map(([key, val]) => (
+            <button key={key} onClick={() => onStatusChange(item.id, key)}
+              style={{ padding: '0.22rem 0.5rem', borderRadius: '6px', border: `1px solid ${item.status===key?val.color:'#e2e8f0'}`, background: item.status===key?val.bg:'white', color: item.status===key?val.color:'#64748b', fontSize: '0.68rem', fontWeight: 600, cursor: 'pointer' }}>
+              {val.label}
+            </button>
+          ))}
+        </div>
+        {onQuickReschedule && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
+            <span style={{ fontSize: '0.65rem', color: '#94a3b8' }}>Delay:</span>
+            <button type="button" onClick={() => onQuickReschedule(item, 1)} style={{ padding: '0.2rem 0.35rem', backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '0.65rem', cursor: 'pointer' }}>+1d</button>
+            <button type="button" onClick={() => onQuickReschedule(item, 3)} style={{ padding: '0.2rem 0.35rem', backgroundColor: '#f1f5f9', border: '1px solid #cbd5e1', borderRadius: '4px', fontSize: '0.65rem', cursor: 'pointer' }}>+3d</button>
+          </div>
+        )}
+      </div>
+
       {/* Action buttons */}
       <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', borderTop: '1px solid #f1f5f9', paddingTop: '0.65rem' }}>
-        {/* WhatsApp */}
-        <button onClick={() => openWhatsApp(item)}
+        {/* WhatsApp with Templates */}
+        <button onClick={() => onOpenWhatsApp ? onOpenWhatsApp(item) : null}
           style={{ flex: 1, minWidth: '90px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.35rem', padding: '0.45rem 0.6rem', background: '#ecfdf5', border: '1px solid #6ee7b7', borderRadius: '8px', cursor: 'pointer', color: '#059669', fontSize: '0.78rem', fontWeight: 700 }}>
           <Send size={13} /> WhatsApp
         </button>
@@ -206,6 +547,7 @@ export const FollowUpModule = ({ customers = [], products = [], onRefresh, setCu
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal]   = useState(false);
   const [editData, setEditData]     = useState(null);
+  const [whatsAppItem, setWhatsAppItem] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -214,10 +556,29 @@ export const FollowUpModule = ({ customers = [], products = [], onRefresh, setCu
     const rows = data || [];
     setFollowups(rows);
     setLoading(false);
-    // Schedule notification for today's follow-ups
     const t = todayStr();
     const todayCount = rows.filter(f => f.next_followup_date === t && f.status !== 'nahi_aayega').length;
     if (todayCount > 0) scheduleDailyFollowUpReminder(todayCount);
+  };
+
+  const handleRefreshWithCacheClear = async () => {
+    setLoading(true);
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map(k => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (let r of regs) {
+          await r.update();
+        }
+      }
+    } catch (e) {
+      console.warn('Cache clear error:', e);
+    }
+    await load();
+    toast.success('Cache cleared & fresh data loaded!');
   };
 
   useEffect(() => { load(); }, []);
@@ -232,6 +593,32 @@ export const FollowUpModule = ({ customers = [], products = [], onRefresh, setCu
     if (error) { toast.error('Failed'); return; }
     toast.success('Status updated!');
     setFollowups(prev => prev.map(f => f.id === id ? { ...f, status: s, last_checked_on: todayStr() } : f));
+  };
+
+  // 1-Click Fast Reschedule
+  const handleQuickReschedule = async (item, daysToAdd) => {
+    const d = new Date();
+    d.setDate(d.getDate() + daysToAdd);
+    const nextDate = d.toISOString().split('T')[0];
+    const { error } = await supabase
+      .from('customer_followups')
+      .update({ next_followup_date: nextDate, last_checked_on: todayStr() })
+      .eq('id', item.id);
+    if (error) { toast.error('Reschedule failed'); return; }
+    toast.success(`Rescheduled to ${formatDate(nextDate)} (+${daysToAdd}d)`);
+    setFollowups(prev => prev.map(f => f.id === item.id ? { ...f, next_followup_date: nextDate, last_checked_on: todayStr() } : f));
+  };
+
+  // 1-Click Fast Note Tag Shortcut
+  const handleAddQuickTag = async (item, tag) => {
+    const existingNotes = item.notes ? `${item.notes} | ${tag}` : tag;
+    const { error } = await supabase
+      .from('customer_followups')
+      .update({ notes: existingNotes, last_checked_on: todayStr() })
+      .eq('id', item.id);
+    if (error) { toast.error('Failed to update note tag'); return; }
+    toast.success(`Tag added: "${tag}"`);
+    setFollowups(prev => prev.map(f => f.id === item.id ? { ...f, notes: existingNotes, last_checked_on: todayStr() } : f));
   };
 
   const handleDelete = async (id) => {
@@ -250,11 +637,13 @@ export const FollowUpModule = ({ customers = [], products = [], onRefresh, setCu
       const items = Array.isArray(item.items) ? item.items : [];
       const totalPrice = items.reduce((sum, it) => sum + (Number(it.unit_price || 0) * Number(it.quantity || 1)), 0);
 
+      const itemLoc = getLocation(item);
       const mappedData = {
         id: item.id ? `EST-${String(item.id).slice(-6).toUpperCase()}` : `EST-${Date.now().toString().slice(-6)}`,
         sale_id: item.id ? `EST-${String(item.id).slice(-6).toUpperCase()}` : `EST-${Date.now().toString().slice(-6)}`,
         customer_name: item.customer_name,
         customer_phone: item.contact_number,
+        customer_address: itemLoc || customer?.cust_address || null,
         customer_gst_no: customer?.cust_gst_no || null,
         sale_date: todayStr(),
         expected_date: item.expected_date,
@@ -262,7 +651,7 @@ export const FollowUpModule = ({ customers = [], products = [], onRefresh, setCu
         amount_paid: 0,
         advance_amount: 0,
         dues: totalPrice,
-        notes: item.notes || 'Quotation Estimate from Aaditya Industries'
+        notes: getDisplayNotes(item.notes) || 'Quotation Estimate from Aaditya Industries'
       };
 
       const mappedItems = items.map(it => {
@@ -313,11 +702,13 @@ export const FollowUpModule = ({ customers = [], products = [], onRefresh, setCu
       };
     });
 
+    const itemLoc = getLocation(item);
     const prefill = {
       customer_name: item.customer_name,
       customer_id: customer?.customer_id || null,
+      customer_address: itemLoc || customer?.cust_address || '',
       delivery_date: item.expected_date || '',
-      notes: `Converted from Follow-up. ${item.notes || ''}`.trim(),
+      notes: `Converted from Follow-up. ${getDisplayNotes(item.notes) || ''}`.trim(),
       sale_items: saleItems,
       _isFollowUpConvert: true,
     };
@@ -338,7 +729,15 @@ export const FollowUpModule = ({ customers = [], products = [], onRefresh, setCu
     if (filter === 'today') list = list.filter(f => f.next_followup_date === t);
     else if (filter === 'overdue') list = list.filter(f => f.next_followup_date && f.next_followup_date < t && f.status !== 'nahi_aayega');
     else if (filter !== 'all') list = list.filter(f => f.status === filter);
-    if (searchTerm.trim()) { const q = searchTerm.toLowerCase(); list = list.filter(f => f.customer_name?.toLowerCase().includes(q) || f.contact_number?.includes(q)); }
+    if (searchTerm.trim()) { 
+      const q = searchTerm.toLowerCase(); 
+      list = list.filter(f => 
+        f.customer_name?.toLowerCase().includes(q) || 
+        f.contact_number?.includes(q) ||
+        getLocation(f).toLowerCase().includes(q) ||
+        f.notes?.toLowerCase().includes(q)
+      ); 
+    }
     return list;
   }, [followups, filter, searchTerm]);
 
@@ -366,12 +765,21 @@ export const FollowUpModule = ({ customers = [], products = [], onRefresh, setCu
           <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '0.2rem 0 0 0' }}>Kaunse customer se kya update mila, kab aayega aur kya deal rate finalize hua</p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
-          <button onClick={load} style={{ padding: '0.5rem', border: '1px solid #e2e8f0', borderRadius: '8px', background: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center' }}><RefreshCw size={15} color="#64748b" /></button>
+          <button onClick={handleRefreshWithCacheClear} title="Cache clear & fresh data load karo" style={{ padding: '0.5rem', border: '1px solid #e2e8f0', borderRadius: '8px', background: 'white', cursor: 'pointer', display: 'flex', alignItems: 'center' }}><RefreshCw size={15} color="#64748b" /></button>
           <button onClick={() => { setEditData(null); setShowModal(true); }} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', background: '#6366f1', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 600 }}><Plus size={16} /> New Follow-up</button>
         </div>
       </div>
 
       <AlertBanner followups={followups} onEnableNotifications={handleEnableNotifications} />
+
+      {/* ⚡ Daily Priority Action Queue */}
+      <DailyActionHub
+        followups={followups}
+        onOpenWhatsApp={setWhatsAppItem}
+        onQuickReschedule={handleQuickReschedule}
+        onAddQuickTag={handleAddQuickTag}
+        onStatusChange={handleStatusChange}
+      />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
         {[{ label:'Total', value:stats.total, color:'#6366f1', bg:'#eef2ff' },{ label:'Aaj Call', value:stats.today, color:'#d97706', bg:'#fffbeb' },{ label:'Overdue', value:stats.overdue, color:'#ef4444', bg:'#fef2f2' },{ label:'Aayega/Confirmed', value:stats.aayega, color:'#10b981', bg:'#ecfdf5' },{ label:'Pipeline Value', value:`₹${(stats.pipelineValue/1000).toFixed(1)}k`, color:'#8b5cf6', bg:'#f3e8ff' }].map(s => (
@@ -383,7 +791,7 @@ export const FollowUpModule = ({ customers = [], products = [], onRefresh, setCu
       </div>
 
       <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1.25rem', flexWrap: 'wrap' }}>
-        <input type="text" placeholder="Customer naam ya number..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '200px', maxWidth: '300px' }} />
+        <input type="text" placeholder="Customer naam, number ya location..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '200px', maxWidth: '300px' }} />
         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
           {FILTER_OPTIONS.map(f => (
             <button key={f} onClick={() => setFilter(f)} style={{ padding: '0.4rem 0.75rem', borderRadius: '20px', border: `1px solid ${filter===f?'#6366f1':'#e2e8f0'}`, background: filter===f?'#eef2ff':'white', color: filter===f?'#6366f1':'#64748b', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer' }}>
@@ -408,11 +816,34 @@ export const FollowUpModule = ({ customers = [], products = [], onRefresh, setCu
               onStatusChange={handleStatusChange}
               onConvertToSale={handleConvertToSale}
               onGenerateQuotation={handleGenerateQuotation}
+              onOpenWhatsApp={setWhatsAppItem}
+              onQuickReschedule={handleQuickReschedule}
+              onAddQuickTag={handleAddQuickTag}
             />
           ))}
         </div>
       )}
-      {showModal && <FollowUpModal editData={editData} customers={customers} products={products} onClose={() => { setShowModal(false); setEditData(null); }} onSuccess={() => { load(); setShowModal(false); setEditData(null); }} />}
+      {showModal && (
+        <FollowUpModal
+          key={editData?.id || 'new'}
+          editData={editData}
+          customers={customers}
+          products={products}
+          onClose={() => { setShowModal(false); setEditData(null); }}
+          onSuccess={() => {
+            handleRefreshWithCacheClear();
+            setShowModal(false);
+            setEditData(null);
+            if (onRefresh) onRefresh();
+          }}
+        />
+      )}
+      {whatsAppItem && (
+        <WhatsAppTemplateModal
+          item={whatsAppItem}
+          onClose={() => setWhatsAppItem(null)}
+        />
+      )}
     </div>
   );
 };
@@ -420,11 +851,17 @@ export const FollowUpModule = ({ customers = [], products = [], onRefresh, setCu
 // ── Add/Edit Modal ────────────────────────────────────────────────
 export const FollowUpModal = ({ onClose, editData, customers = [], products = [], onSuccess }) => {
   const [form, setForm] = useState({
-    customer_name: '', contact_number: '', items: [],
-    expected_date: '', next_followup_date: '', last_checked_on: todayStr(),
-    status: 'pending', notes: '',
-    ...(editData ? { ...editData, items: Array.isArray(editData.items) ? editData.items : [] } : {}),
+    customer_name: editData?.customer_name || '',
+    contact_number: editData?.contact_number || '',
+    location: editData?.location || getLocation(editData) || '',
+    items: Array.isArray(editData?.items) ? editData.items : [],
+    expected_date: editData?.expected_date || '',
+    next_followup_date: editData?.next_followup_date || '',
+    last_checked_on: editData?.last_checked_on || todayStr(),
+    status: editData?.status || 'pending',
+    notes: cleanNotesForEdit(editData?.notes) || '',
   });
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [custSug, setCustSug]           = useState([]);
   const [showSug, setShowSug]           = useState(false);
@@ -432,6 +869,7 @@ export const FollowUpModal = ({ onClose, editData, customers = [], products = []
   const [qty, setQty]                   = useState(1);
   const [unitPrice, setUnitPrice]       = useState('');
   const [showRateCalc, setShowRateCalc] = useState(false);
+  const [showSeaterModal, setShowSeaterModal] = useState(false);
 
   const set = (k, v) => setForm(prev => ({ ...prev, [k]: v }));
 
@@ -440,7 +878,40 @@ export const FollowUpModal = ({ onClose, editData, customers = [], products = []
     if (val.length > 0) { const m = customers.filter(c => c.cust_comp_name?.toLowerCase().includes(val.toLowerCase())).slice(0,5); setCustSug(m); setShowSug(m.length>0); }
     else setShowSug(false);
   };
-  const pickCustomer = (c) => { set('customer_name', c.cust_comp_name); set('contact_number', c.cust_comp_person_no||c.cust_comp_no||''); setShowSug(false); };
+  const pickCustomer = (c) => { 
+    set('customer_name', c.cust_comp_name); 
+    set('contact_number', c.cust_comp_person_no||c.cust_comp_no||''); 
+    if (c.cust_address && !form.location) {
+      set('location', c.cust_address);
+    }
+    setShowSug(false); 
+  };
+
+  const handleGetCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      toast.error('Geolocation aapke device/browser mein supported nahi hai');
+      return;
+    }
+    toast.loading('Current GPS location fetch ho rahi hai...', { id: 'gps-fetch' });
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude.toFixed(6);
+        const lng = pos.coords.longitude.toFixed(6);
+        const gmapUrl = `https://maps.google.com/?q=${lat},${lng}`;
+        set('location', gmapUrl);
+        toast.success('Live Google Maps GPS location set ho gayi!', { id: 'gps-fetch' });
+      },
+      (err) => {
+        console.warn('GPS error:', err);
+        toast.error('Location permission allow karein ya Google Maps link paste karein', { id: 'gps-fetch' });
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handleApplySeaterCombination = (newItems) => {
+    setForm(prev => ({ ...prev, items: [...(prev.items || []), ...newItems] }));
+  };
 
   const handleProductSelect = (pid) => {
     setSelProd(pid);
@@ -456,54 +927,101 @@ export const FollowUpModal = ({ onClose, editData, customers = [], products = []
     if (!selProd) { toast.error('Product select karo'); return; }
     const prod = products.find(p => p.product_id === selProd);
     if (!prod) return;
+    const qtyNum = Math.max(1, Number(qty) || 1);
     const priceNum = Number(unitPrice) >= 0 ? Number(unitPrice) : (prod.selling_rate || prod.price || 0);
-    const exists = form.items.find(it => it.product_id === selProd);
-    if (exists) {
-      set('items', form.items.map(it => it.product_id === selProd ? { ...it, quantity: it.quantity + qty, unit_price: priceNum } : it));
-    } else {
-      set('items', [...form.items, {
-        product_id: prod.product_id,
-        product_name: prod.product_name || prod.title,
-        quantity: qty,
-        unit_price: priceNum
-      }]);
-    }
+
+    setForm(prev => {
+      const currentItems = prev.items || [];
+      const exists = currentItems.find(it => it.product_id === selProd);
+      if (exists) {
+        return {
+          ...prev,
+          items: currentItems.map(it => it.product_id === selProd ? { ...it, quantity: Number(it.quantity || 0) + qtyNum, unit_price: priceNum } : it)
+        };
+      } else {
+        return {
+          ...prev,
+          items: [...currentItems, {
+            product_id: prod.product_id,
+            product_name: prod.product_name || prod.title,
+            quantity: qtyNum,
+            unit_price: priceNum
+          }]
+        };
+      }
+    });
+
     setSelProd(''); setQty(1); setUnitPrice('');
   };
 
-  const removeItem  = (pid) => set('items', form.items.filter(it => it.product_id !== pid));
-  const updateQty   = (pid, q) => set('items', form.items.map(it => it.product_id === pid ? { ...it, quantity: Math.max(1, q) } : it));
-  const updatePrice = (pid, p) => set('items', form.items.map(it => it.product_id === pid ? { ...it, unit_price: Number(p) || 0 } : it));
+  const removeItem  = (idx) => setForm(prev => ({ ...prev, items: (prev.items || []).filter((_, i) => i !== idx) }));
+  const updateQty   = (idx, val) => setForm(prev => ({ ...prev, items: (prev.items || []).map((it, i) => i === idx ? { ...it, quantity: val } : it) }));
+  const updatePrice = (idx, val) => setForm(prev => ({ ...prev, items: (prev.items || []).map((it, i) => i === idx ? { ...it, unit_price: val } : it) }));
 
   const totalCalculatedAmount = useMemo(() => {
-    return form.items.reduce((sum, it) => sum + (Number(it.unit_price || 0) * Number(it.quantity || 1)), 0);
+    return (form.items || []).reduce((sum, it) => sum + (Number(it.unit_price || 0) * Number(it.quantity || 1)), 0);
   }, [form.items]);
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!form.customer_name.trim()) { toast.error('Customer naam daalo'); return; }
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (!form.customer_name?.trim()) { toast.error('Customer naam daalo'); return; }
     setIsSubmitting(true);
     try {
-      // Sanitize: convert empty date strings to null (Supabase DATE columns reject '')
-      const payload = {
+      const sanitizedItems = (form.items || []).map(it => ({
+        ...it,
+        quantity: Math.max(1, Number(it.quantity) || 1),
+        unit_price: Number(it.unit_price) >= 0 ? Number(it.unit_price) : 0
+      }));
+
+      const locationVal = form.location?.trim() || null;
+      const notesVal = form.notes?.trim() || null;
+
+      // Base payload with location column
+      const payloadWithLocation = {
         customer_name:      form.customer_name.trim(),
         contact_number:     form.contact_number || null,
-        items:              form.items || [],
+        location:           locationVal,
+        items:              sanitizedItems,
         expected_date:      form.expected_date      || null,
         next_followup_date: form.next_followup_date || null,
         last_checked_on:    form.last_checked_on    || null,
         status:             form.status || 'pending',
-        notes:              form.notes || null,
+        notes:              notesVal,
       };
+
+      const getFallbackPayload = () => {
+        const fallbackNotes = locationVal 
+          ? (notesVal ? `${notesVal}\n[📍 Location: ${locationVal}]` : `[📍 Location: ${locationVal}]`) 
+          : notesVal;
+        const { location, ...rest } = payloadWithLocation;
+        return { ...rest, notes: fallbackNotes };
+      };
+
+      let saveErr = null;
+
       if (editData?.id) {
-        const { error } = await supabase.from('customer_followups').update(payload).eq('id', editData.id);
-        if (error) throw error;
-        toast.success('Follow-up update ho gaya!');
+        let res = await supabase.from('customer_followups').update(payloadWithLocation).eq('id', editData.id);
+        if (res.error && (res.error.code === '42703' || res.error.code === 'PGRST204' || res.error.message?.includes('location'))) {
+          res = await supabase.from('customer_followups').update(getFallbackPayload()).eq('id', editData.id);
+        }
+        saveErr = res.error;
       } else {
-        const { error } = await supabase.from('customer_followups').insert([payload]);
-        if (error) throw error;
-        toast.success('Follow-up add ho gaya!');
+        let res = await supabase.from('customer_followups').insert([payloadWithLocation]);
+        if (res.error && (res.error.code === '42703' || res.error.code === 'PGRST204' || res.error.message?.includes('location'))) {
+          res = await supabase.from('customer_followups').insert([getFallbackPayload()]);
+        }
+        saveErr = res.error;
       }
+
+      if (saveErr) {
+        console.error('Supabase Save Error:', saveErr);
+        throw saveErr;
+      }
+
+      toast.success(editData?.id ? 'Follow-up update ho gaya!' : 'Follow-up add ho gaya!');
       if (onSuccess) onSuccess();
       onClose();
     } catch (err) {
@@ -517,10 +1035,10 @@ export const FollowUpModal = ({ onClose, editData, customers = [], products = []
   return (
     <ModalWrapper title={editData ? 'Follow-up Edit Karo' : 'Naya Follow-up Add Karo'} onClose={onClose} maxWidth="720px">
       <form onSubmit={handleSubmit} style={{ display:'flex', flexDirection:'column', gap:'1rem' }}>
-        <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:'1rem' }}>
+        <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(200px, 1fr))', gap:'0.75rem' }}>
           <div style={{ position:'relative' }}>
             <label style={labelStyle}>Customer / Company Name *</label>
-            <input type="text" style={inputStyle} required value={form.customer_name}
+            <input type="text" style={inputStyle} required value={form.customer_name || ''}
               onChange={e => handleCustInput(e.target.value)}
               onBlur={() => setTimeout(() => setShowSug(false), 150)}
               placeholder="Naam likhna shuru karo..." />
@@ -532,6 +1050,7 @@ export const FollowUpModal = ({ onClose, editData, customers = [], products = []
                     onMouseEnter={e => (e.currentTarget.style.background='#f8fafc')}
                     onMouseLeave={e => (e.currentTarget.style.background='white')}>
                     <strong>{c.cust_comp_name}</strong> <span style={{ color:'#94a3b8', fontSize:'0.78rem' }}>{c.cust_comp_person_no||c.cust_comp_no}</span>
+                    {c.cust_address && <div style={{ color: '#e11d48', fontSize: '0.72rem', display: 'flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}><MapPin size={10} /> {c.cust_address}</div>}
                   </div>
                 ))}
               </div>
@@ -539,21 +1058,91 @@ export const FollowUpModal = ({ onClose, editData, customers = [], products = []
           </div>
           <div>
             <label style={labelStyle}>Contact Number</label>
-            <input type="tel" style={inputStyle} value={form.contact_number} onChange={e => set('contact_number', e.target.value)} placeholder="Mobile number" />
+            <input type="tel" style={inputStyle} value={form.contact_number || ''} onChange={e => set('contact_number', e.target.value)} placeholder="Mobile number" />
+          </div>
+          <div>
+            <label style={labelStyle}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <MapPin size={13} color="#e11d48" /> Location / Google Maps Link
+              </span>
+            </label>
+            <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'stretch' }}>
+              <input 
+                type="text" 
+                style={{ ...inputStyle, flex: 1 }} 
+                value={form.location || ''} 
+                onChange={e => set('location', e.target.value)} 
+                placeholder="City ya Google Maps link paste karein..." 
+              />
+              <button
+                type="button"
+                onClick={handleGetCurrentLocation}
+                title="Device ka current live GPS location daalein"
+                style={{
+                  padding: '0 0.65rem',
+                  backgroundColor: '#f1f5f9',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.25rem',
+                  fontSize: '0.75rem',
+                  fontWeight: 600,
+                  color: '#0f172a',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                <Navigation size={13} color="#3b82f6" /> GPS
+              </button>
+              {form.location && (
+                <a
+                  href={getGoogleMapsUrl(form.location)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Google Maps par test / check karein"
+                  style={{
+                    padding: '0 0.6rem',
+                    backgroundColor: '#eff6ff',
+                    border: '1px solid #93c5fd',
+                    borderRadius: '8px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#2563eb',
+                    textDecoration: 'none'
+                  }}
+                >
+                  <ExternalLink size={14} />
+                </a>
+              )}
+            </div>
+            <div style={{ fontSize: '0.68rem', color: '#64748b', marginTop: '3px' }}>
+              💡 Tip: Google Maps se 'Share Link' paste kar sakte hain ya GPS button dabayein
+            </div>
           </div>
         </div>
 
         {/* Products Required Section */}
         <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem', flexWrap: 'wrap', gap: '0.5rem' }}>
             <label style={{ ...labelStyle, marginBottom: 0, fontWeight: 700, color: '#1e293b' }}>
               📦 Products & Decided Rate (Kya Deal Fix Hui)
             </label>
-            {totalCalculatedAmount > 0 && (
-              <div style={{ fontSize: '0.9rem', fontWeight: 800, color: '#059669', background: '#ecfdf5', padding: '0.2rem 0.6rem', borderRadius: '6px', border: '1px solid #6ee7b7' }}>
-                Est. Total: ₹{totalCalculatedAmount.toLocaleString('en-IN')}
-              </div>
-            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <button
+                type="button"
+                onClick={() => setShowSeaterModal(true)}
+                style={{ fontSize: '0.75rem', padding: '0.3rem 0.6rem', background: '#eef2ff', color: '#4338ca', border: '1px solid #c7d2fe', borderRadius: '6px', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '0.3rem' }}
+              >
+                🪑 Add Seater Combination (3/4/5/6 Seater)
+              </button>
+              {totalCalculatedAmount > 0 && (
+                <div style={{ fontSize: '0.9rem', fontWeight: 800, color: '#059669', background: '#ecfdf5', padding: '0.2rem 0.6rem', borderRadius: '6px', border: '1px solid #6ee7b7' }}>
+                  Est. Total: ₹{totalCalculatedAmount.toLocaleString('en-IN')}
+                </div>
+              )}
+            </div>
           </div>
 
           <div style={{ display:'flex', gap:'0.5rem', marginBottom:'0.75rem', flexWrap: 'wrap' }}>
@@ -564,7 +1153,7 @@ export const FollowUpModal = ({ onClose, editData, customers = [], products = []
               </select>
             </div>
             <div style={{ width: '80px' }}>
-              <input type="number" min={1} placeholder="Qty" style={{ ...inputStyle, textAlign:'center' }} value={qty} onChange={e => setQty(Math.max(1,Number(e.target.value)))} />
+              <input type="number" min={1} placeholder="Qty" style={{ ...inputStyle, textAlign:'center' }} value={qty} onChange={e => setQty(e.target.value === '' ? '' : Math.max(1, Number(e.target.value)))} />
             </div>
             <div style={{ width: '130px', display: 'flex', alignItems: 'stretch' }}>
               <input type="number" min={0} placeholder="Decided Rate ₹" style={{ ...inputStyle, borderRadius: '8px 0 0 8px', borderRight: 'none' }} value={unitPrice} onChange={e => setUnitPrice(e.target.value)} title="Customer se kya rate decide hua" />
@@ -577,41 +1166,30 @@ export const FollowUpModal = ({ onClose, editData, customers = [], products = []
             </button>
           </div>
 
-          {showRateCalc && (
-            <RateCalculatorModal
-              initialBasePrice={unitPrice || (products.find(p => p.product_id === selProd)?.selling_rate || products.find(p => p.product_id === selProd)?.price || 0)}
-              onClose={() => setShowRateCalc(false)}
-              onApply={(calculatedRate) => {
-                setUnitPrice(calculatedRate);
-                setShowRateCalc(false);
-              }}
-            />
-          )}
-
           {form.items.length > 0 && (
             <div style={{ display:'flex', flexDirection:'column', gap:'0.4rem', marginTop: '0.5rem' }}>
-              {form.items.map(it => {
+              {form.items.map((it, idx) => {
                 const rowTotal = (Number(it.unit_price) || 0) * (Number(it.quantity) || 1);
                 return (
-                  <div key={it.product_id} style={{ display:'flex', alignItems:'center', gap:'0.5rem', padding:'0.5rem 0.75rem', background:'white', borderRadius:'8px', border:'1px solid #cbd5e1', flexWrap: 'wrap' }}>
+                  <div key={idx} style={{ display:'flex', alignItems:'center', gap:'0.5rem', padding:'0.5rem 0.75rem', background:'white', borderRadius:'8px', border:'1px solid #cbd5e1', flexWrap: 'wrap' }}>
                     <Package size={14} color="#6366f1" />
                     <span style={{ flex: '2', minWidth: '130px', fontSize:'0.85rem', fontWeight: 600 }}>{it.product_name}</span>
                     
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                       <span style={{ fontSize:'0.75rem', color:'#64748b' }}>Qty:</span>
-                      <input type="number" min={1} style={{ ...inputStyle, width:'60px', padding:'0.25rem 0.35rem', textAlign:'center', fontSize:'0.85rem' }} value={it.quantity} onChange={e => updateQty(it.product_id, Number(e.target.value))} />
+                      <input type="number" min={1} style={{ ...inputStyle, width:'60px', padding:'0.25rem 0.35rem', textAlign:'center', fontSize:'0.85rem' }} value={it.quantity ?? ''} onChange={e => updateQty(idx, e.target.value)} />
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
                       <span style={{ fontSize:'0.75rem', color:'#64748b' }}>Rate ₹:</span>
-                      <input type="number" min={0} style={{ ...inputStyle, width:'90px', padding:'0.25rem 0.35rem', textAlign:'right', fontSize:'0.85rem' }} value={it.unit_price ?? ''} onChange={e => updatePrice(it.product_id, e.target.value)} />
+                      <input type="number" min={0} style={{ ...inputStyle, width:'90px', padding:'0.25rem 0.35rem', textAlign:'right', fontSize:'0.85rem' }} value={it.unit_price ?? ''} onChange={e => updatePrice(idx, e.target.value)} />
                     </div>
 
                     <div style={{ minWidth: '85px', textAlign: 'right', fontSize: '0.85rem', fontWeight: 700, color: '#059669' }}>
                       ₹{rowTotal.toLocaleString('en-IN')}
                     </div>
 
-                    <button type="button" onClick={() => removeItem(it.product_id)} style={{ background:'none', border:'none', cursor:'pointer', color:'#ef4444', display:'flex', alignItems:'center', padding: '0.2rem' }} title="Remove"><X size={16} /></button>
+                    <button type="button" onClick={() => removeItem(idx)} style={{ background:'none', border:'none', cursor:'pointer', color:'#ef4444', display:'flex', alignItems:'center', padding: '0.2rem' }} title="Remove"><X size={16} /></button>
                   </div>
                 );
               })}
@@ -626,27 +1204,151 @@ export const FollowUpModal = ({ onClose, editData, customers = [], products = []
 
         <div>
           <label style={labelStyle}>Status</label>
-          <select style={{ ...inputStyle, cursor:'pointer' }} value={form.status} onChange={e => set('status', e.target.value)}>
+          <select style={{ ...inputStyle, cursor:'pointer' }} value={form.status || 'pending'} onChange={e => set('status', e.target.value)}>
             {Object.entries(STATUS_CONFIG).map(([k,v]) => <option key={k} value={k}>{v.label}</option>)}
           </select>
         </div>
 
         <div style={gridStyle3}>
-          <div><label style={labelStyle}>Expected Delivery Date</label><input type="date" style={inputStyle} value={form.expected_date} onChange={e => set('expected_date', e.target.value)} /></div>
-          <div><label style={labelStyle}>Next Follow-up Date</label><input type="date" style={inputStyle} value={form.next_followup_date} onChange={e => set('next_followup_date', e.target.value)} /></div>
-          <div><label style={labelStyle}>Last Checked On</label><input type="date" style={inputStyle} value={form.last_checked_on} onChange={e => set('last_checked_on', e.target.value)} /></div>
+          <div><label style={labelStyle}>Expected Delivery Date</label><input type="date" style={inputStyle} value={form.expected_date || ''} onChange={e => set('expected_date', e.target.value)} /></div>
+          <div><label style={labelStyle}>Next Follow-up Date</label><input type="date" style={inputStyle} value={form.next_followup_date || ''} onChange={e => set('next_followup_date', e.target.value)} /></div>
+          <div><label style={labelStyle}>Last Checked On</label><input type="date" style={inputStyle} value={form.last_checked_on || ''} onChange={e => set('last_checked_on', e.target.value)} /></div>
         </div>
 
         <div>
           <label style={labelStyle}>Notes / Update</label>
-          <textarea style={{ ...inputStyle, minHeight:'75px', resize:'vertical' }} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Kya update mila? Customer ne kya kaha?" />
+          <textarea style={{ ...inputStyle, minHeight:'75px', resize:'vertical' }} value={form.notes || ''} onChange={e => set('notes', e.target.value)} placeholder="Kya update mila? Customer ne kya kaha?" />
         </div>
 
         <FormActions onClose={onClose} isSubmitting={isSubmitting} label={editData ? 'Update Karo' : 'Add Karo'} />
+      </form>
+
+      {showRateCalc && (
+        <RateCalculatorModal
+          initialBasePrice={unitPrice || (products.find(p => p.product_id === selProd)?.selling_rate || products.find(p => p.product_id === selProd)?.price || 0)}
+          onClose={() => setShowRateCalc(false)}
+          onApply={(calculatedRate) => {
+            setUnitPrice(calculatedRate);
+            setShowRateCalc(false);
+          }}
+        />
+      )}
+
+      {showSeaterModal && (
+        <SeaterCombinationModal
+          products={products}
+          onClose={() => setShowSeaterModal(false)}
+          onApplySeaters={handleApplySeaterCombination}
+        />
+      )}
+    </ModalWrapper>
+  );
+};
+
+// ── Seater Combination Modal Helper ──────────────────────────────────
+const SeaterCombinationModal = ({ onClose, onApplySeaters, products = [] }) => {
+  const [baseProductName, setBaseProductName] = useState('Table Set');
+  const [ratePerSeat, setRatePerSeat] = useState('');
+  const [seaterRows, setSeaterRows] = useState([
+    { seater: 3, qty: 0, rate: '' },
+    { seater: 4, qty: 0, rate: '' },
+    { seater: 5, qty: 0, rate: '' },
+    { seater: 6, qty: 0, rate: '' },
+  ]);
+
+  const handleRatePerSeatChange = (val) => {
+    setRatePerSeat(val);
+    const perSeat = Number(val) || 0;
+    setSeaterRows(prev => prev.map(r => ({
+      ...r,
+      rate: perSeat > 0 ? perSeat * r.seater : r.rate
+    })));
+  };
+
+  const updateRow = (idx, field, val) => {
+    setSeaterRows(prev => prev.map((r, i) => i === idx ? { ...r, [field]: val } : r));
+  };
+
+  const handleAddCustomSeater = () => {
+    const nextSeater = seaterRows.length > 0 ? seaterRows[seaterRows.length - 1].seater + 1 : 2;
+    const perSeat = Number(ratePerSeat) || 0;
+    setSeaterRows(prev => [...prev, { seater: nextSeater, qty: 0, rate: perSeat > 0 ? perSeat * nextSeater : '' }]);
+  };
+
+  const handleApply = (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    const selected = seaterRows.filter(r => Number(r.qty) > 0);
+    if (selected.length === 0) {
+      toast.error('Kamm se kamm 1 seater ki quantity enter karo (e.g. 6 of 4-seater)');
+      return;
+    }
+
+    const itemsToAdd = selected.map(r => {
+      const name = `${baseProductName} - ${r.seater} Seater`;
+      const matchedProd = products.find(p => (p.product_name || p.title || '').toLowerCase().includes(name.toLowerCase())) || {};
+      return {
+        product_id: matchedProd.product_id || `SEATER-${r.seater}-${Date.now()}-${Math.random().toString(36).substring(2,5)}`,
+        product_name: name,
+        quantity: Number(r.qty),
+        unit_price: Number(r.rate) || 0
+      };
+    });
+
+    onApplySeaters(itemsToAdd);
+    toast.success(`${itemsToAdd.length} seater combination(s) added!`);
+    onClose();
+  };
+
+  return (
+    <ModalWrapper title="🪑 Seater Rate & Quantity Builder (3/4/5/6 Seater)" onClose={onClose} maxWidth="550px">
+      <form onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); handleApply(e); }} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', background: '#f8fafc', padding: '0.85rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+          <div>
+            <label style={labelStyle}>Item Base Name</label>
+            <input type="text" style={inputStyle} value={baseProductName} onChange={e => setBaseProductName(e.target.value)} placeholder="e.g. Table Set / Sofa" />
+          </div>
+          <div>
+            <label style={labelStyle}>Rate Per Seat (₹) (Auto-Calc)</label>
+            <input type="number" min={0} style={inputStyle} value={ratePerSeat} onChange={e => handleRatePerSeatChange(e.target.value)} placeholder="e.g. 1000/seat" />
+          </div>
+        </div>
+
+        <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '0.75rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+            <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0f172a' }}>Seater Breakdown</span>
+            <button type="button" onClick={handleAddCustomSeater} style={{ fontSize: '0.75rem', background: '#eef2ff', color: '#4338ca', border: '1px solid #c7d2fe', padding: '0.25rem 0.5rem', borderRadius: '4px', cursor: 'pointer', fontWeight: 600 }}>
+              + Add Seater
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            {seaterRows.map((r, idx) => (
+              <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: r.qty > 0 ? '#f0fdf4' : '#f8fafc', padding: '0.5rem', borderRadius: '6px', border: `1px solid ${r.qty > 0 ? '#86efac' : '#cbd5e1'}` }}>
+                <div style={{ width: '90px', fontWeight: 700, fontSize: '0.85rem', color: '#0f172a' }}>
+                  {r.seater} Seater
+                </div>
+                <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                  <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Qty:</span>
+                  <input type="number" min={0} style={{ ...inputStyle, textAlign: 'center' }} value={r.qty || ''} onChange={e => updateRow(idx, 'qty', e.target.value)} placeholder="0" />
+                </div>
+                <div style={{ flex: 1.2, display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                  <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Rate ₹:</span>
+                  <input type="number" min={0} style={{ ...inputStyle, textAlign: 'right' }} value={r.rate} onChange={e => updateRow(idx, 'rate', e.target.value)} placeholder="Total Rate" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <FormActions onClose={onClose} label="Add Seater Items to Follow-up" />
       </form>
     </ModalWrapper>
   );
 };
 
 export default FollowUpModule;
+
 

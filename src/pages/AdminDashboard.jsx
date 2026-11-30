@@ -327,9 +327,10 @@ const ModuleView = ({ view, data, actions }) => {
   if (view === 'overview') return <OverviewModule data={data} setCurrentView={setCurrentView} />;
   if (view === 'supplier') return <SupplierModule suppliers={suppliers} setModalConfig={setModalConfig} printSuppliersTable={printSuppliersTable} onRefresh={onRefresh} />;
   if (view === 'employee') return <EmployeeModule employees={employees} setModalConfig={setModalConfig} onRefresh={onRefresh} />;
-  if (view === 'users') return <UserModule users={users} setModalConfig={setModalConfig} onRefresh={onRefresh} />;
+  if (view === 'users') return <UserModule users={users} initialTab="users" setModalConfig={setModalConfig} onRefresh={onRefresh} />;
+  if (view === 'devices') return <UserModule users={users} initialTab="devices" setModalConfig={setModalConfig} onRefresh={onRefresh} />;
   if (view === 'customer') return <CustomerModule customers={customers} setModalConfig={setModalConfig} printCustomersTable={printCustomersTable} onRefresh={onRefresh} />;
-  if (view === 'product') return <ProductModule products={products} suppliers={suppliers} setModalConfig={setModalConfig} printProductsTable={printProductsTable} onRefresh={onRefresh} />;
+  if (view === 'product') return <ProductModule products={products} stock={stock} suppliers={suppliers} setModalConfig={setModalConfig} printProductsTable={printProductsTable} onRefresh={onRefresh} />;
   if (view === 'sell') return <SellModule sales={sales} setCurrentView={setCurrentView} printSalesTable={printSalesTable} printSingleSale={printSingleSale} setEditTransactionData={setEditTransactionData} onRefresh={onRefresh} />;
   if (view === 'purchase') return <PurchaseModule purchases={purchases} setCurrentView={setCurrentView} printPurchasesTable={printPurchasesTable} printSinglePurchase={printSinglePurchase} setEditTransactionData={setEditTransactionData} onRefresh={onRefresh} />;
   if (view === 'stock') return <StockModule stock={stock} sales={sales} purchases={purchases} manufacturing={manufacturing} products={products} suppliers={suppliers} printStockTable={printStockTable} onRefresh={onRefresh} />;
@@ -338,7 +339,7 @@ const ModuleView = ({ view, data, actions }) => {
   if (view === 'accounts') return <AccountsModule transactions={transactions} setModalConfig={setModalConfig} onRefresh={onRefresh} />;
   if (view === 'report') return <ReportModule report_logs={reportLogs} printSalesTable={printSalesTable} printCustomersTable={printCustomersTable} onRefresh={onRefresh} />;
   if (view === 'about') return <AboutModule />;
-  if (view === 'contact') return <ContactModule suppliers={suppliers} customers={customers} sales={sales} purchases={purchases} transactions={transactions} onRefresh={onRefresh} />;
+  if (view === 'contact') return <ContactModule suppliers={suppliers} customers={customers} sales={sales} purchases={purchases} transactions={transactions} onRefresh={onRefresh} setModalConfig={setModalConfig} />;
   if (view === 'followup') return <FollowUpModule customers={customers} products={products} onRefresh={onRefresh} setCurrentView={setCurrentView} setEditTransactionData={setEditTransactionData} />;
 
   // Fallback for unbuilt modules

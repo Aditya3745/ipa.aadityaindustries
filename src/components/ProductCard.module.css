@@ -1,10 +1,23 @@
 .card {
   background-color: white;
-  border-radius: 8px;
+  border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
   display: flex;
   flex-direction: column;
+  transition: all 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+  border: 1px solid #e2e8f0;
+  position: relative;
+}
+
+.card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 16px 28px -6px rgba(15, 23, 42, 0.12), 0 6px 12px -3px rgba(15, 23, 42, 0.06);
+  border-color: #cbd5e1;
+}
+
+.card:hover .productImage {
+  transform: scale(1.04);
 }
 
 .imageContainer {
@@ -12,7 +25,8 @@
   position: relative;
   padding-top: 75%; /* 4:3 aspect ratio */
   overflow: hidden;
-  background-color: #f1f5f9;
+  background-color: #f8fafc;
+  transition: background 0.3s ease;
 }
 
 .productImage {
@@ -22,7 +36,22 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-  padding: 0.5rem;
+  padding: 0.65rem;
+  transition: transform 0.35s cubic-bezier(0.2, 0, 0.2, 1), filter 0.3s ease;
+  z-index: 2;
+}
+
+.shadowPedestal {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 65%;
+  height: 12px;
+  background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.18) 0%, rgba(15, 23, 42, 0) 70%);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 1;
 }
 
 .controls {
@@ -34,90 +63,160 @@
   justify-content: center;
   align-items: center;
   gap: 0.5rem;
+  z-index: 5;
 }
 
 .controlButton {
-  background: rgba(255, 255, 255, 0.8);
-  border: none;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(226, 232, 240, 0.8);
   border-radius: 50%;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  color: var(--text-primary);
+  color: #0f172a;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+  transition: all 0.15s ease;
+}
+
+.controlButton:hover {
+  background: white;
+  transform: scale(1.1);
 }
 
 .dots {
   display: flex;
   gap: 4px;
+  background: rgba(255, 255, 255, 0.7);
+  padding: 2px 6px;
+  border-radius: 12px;
+  backdrop-filter: blur(4px);
 }
 
 .dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
+  transition: all 0.2s ease;
 }
 
 .dotActive {
-  background-color: var(--primary);
+  background-color: var(--primary, #0f6e56);
+  width: 12px;
+  border-radius: 4px;
 }
 
 .dotInactive {
-  background-color: rgba(255, 255, 255, 0.5);
+  background-color: rgba(100, 116, 139, 0.4);
 }
 
 .details {
-  padding: 1.5rem;
+  padding: 1.1rem;
   display: flex;
   flex-direction: column;
   flex-grow: 1;
 }
 
 .title {
-  font-size: 1.25rem;
+  font-size: 1.05rem;
   font-weight: 700;
-  color: var(--text-primary);
+  color: #0f172a;
+  line-height: 1.35;
 }
 
 .description {
-  color: var(--text-secondary);
-  font-size: 0.875rem;
+  color: #64748b;
+  font-size: 0.825rem;
+  line-height: 1.45;
   flex-grow: 1;
 }
 
 .exploreButton {
-  background-color: var(--primary);
+  background-color: var(--primary, #0f6e56);
   color: white;
-  padding: 0.75rem 1rem;
-  border-radius: 4px;
+  padding: 0.65rem 1rem;
+  border-radius: 6px;
   text-align: center;
   font-weight: 600;
-  transition: background-color 0.2s ease;
+  font-size: 0.85rem;
+  transition: all 0.2s ease;
+  border: none;
+  cursor: pointer;
 }
 
 .exploreButton:hover {
-  background-color: var(--primary-hover);
+  background-color: var(--primary-hover, #094a39);
+  transform: translateY(-1px);
+}
+
+/* Horizontal List Layout Mode */
+.listCard {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.listCard .imageContainer {
+  width: 240px;
+  min-width: 240px;
+  padding-top: 0;
+  height: auto;
+  min-height: 180px;
+}
+
+.listCard .details {
+  padding: 1.25rem;
 }
 
 @media (max-width: 768px) {
+  .card {
+    border-radius: 10px;
+  }
+  
+  .details {
+    padding: 0.85rem;
+  }
+
+  .title {
+    font-size: 0.95rem;
+  }
+
+  .description {
+    font-size: 0.775rem;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .listCard {
+    flex-direction: column;
+  }
+
+  .listCard .imageContainer {
+    width: 100%;
+    min-width: unset;
+    padding-top: 70%;
+  }
+
   .compactCard .details {
-    padding: 0.75rem;
+    padding: 0.65rem;
   }
   .compactCard .title {
-    font-size: 1rem;
-    margin-bottom: 0.25rem;
+    font-size: 0.875rem;
+    margin-bottom: 0.2rem;
   }
   .compactCard .description {
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
   .compactCard .exploreButton {
-    padding: 0.5rem;
+    padding: 0.45rem;
     font-size: 0.75rem;
   }
 }

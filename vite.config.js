@@ -8,6 +8,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp}'],
         importScripts: ['/sw-push.js'],
         runtimeCaching: [
@@ -29,19 +32,30 @@ export default defineConfig({
       },
       manifest: {
         name: 'Aaditya Industries',
-        short_name: 'Aaditya',
-        description: 'Aaditya Industries App',
-        theme_color: '#ffffff',
+        short_name: 'AadityaP',
+        description: 'Aaditya Industries',
+        theme_color: '#0f172a',
+        background_color: '#0f172a',
+        display: 'standalone',
+        orientation: 'any',
+        start_url: '/',
+        scope: '/',
+        id: '/',
+        launch_handler: {
+          client_mode: ['navigate-existing', 'focus-existing']
+        },
         icons: [
           {
             src: '/logo.png',
             sizes: '192x192',
-            type: 'image/png'
+            type: 'image/png',
+            purpose: 'any maskable'
           },
           {
             src: '/logo.png',
             sizes: '512x512',
-            type: 'image/png'
+            type: 'image/png',
+            purpose: 'any maskable'
           }
         ]
       }

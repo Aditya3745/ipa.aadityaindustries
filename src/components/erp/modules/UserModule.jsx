@@ -9,11 +9,15 @@ import { cardStyle, inputStyle, labelStyle, gridStyle3 } from '../../../styles/f
 import { fetchDeviceSessions, terminateDeviceSession, getDeviceId } from '../../../utils/deviceTracker';
 import toast from 'react-hot-toast';
 
-export const UserModule = ({ users = [], setModalConfig }) => {
-  const [activeTab, setActiveTab] = useState('users'); // 'users' | 'devices'
+export const UserModule = ({ users = [], setModalConfig, initialTab = 'users' }) => {
+  const [activeTab, setActiveTab] = useState(initialTab); // 'users' | 'devices'
   const [deviceSessions, setDeviceSessions] = useState([]);
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const loadSessions = async () => {
     setLoadingSessions(true);

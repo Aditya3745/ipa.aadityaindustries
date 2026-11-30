@@ -1,8 +1,8 @@
 import React, { useState, useMemo } from 'react';
-import { Package, Printer, History, ArrowDownRight, ArrowUpRight, Factory, Phone } from 'lucide-react';
+import { Package, Printer, History, ArrowDownRight, ArrowUpRight, Phone, Search, AlertTriangle, Box } from 'lucide-react';
 import DataCard from '../../DataCard';
 import ModalWrapper from '../../ModalWrapper';
-import { cardStyle } from '../../../styles/formStyles';
+import { cardStyle, inputStyle } from '../../../styles/formStyles';
 
 export const StockModule = ({
   stock = [],
@@ -14,6 +14,50 @@ export const StockModule = ({
   printStockTable
 }) => {
   const [selectedStockItem, setSelectedStockItem] = useState(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [stockFilterMode, setStockFilterMode] = useState('all'); // 'all' | 'low_stock' | 'out_of_stock'
+
+  // Summary Metrics
+  const metrics = useMemo(() => {
+    let totalStockUnits = 0;
+    let lowStockCount = 0;
+    let outOfStockCount = 0;
+    let totalStockValuation = 0;
+
+    stock.forEach(s => {
+      const qty = Number(s.quantity || 0);
+      const minQty = Number(s.min_quantity || 10);
+      const prod = s.products || (products || []).find(p => p.product_id === s.product_id) || {};
+      const rate = Number(prod.selling_rate || prod.purchase_rate || prod.unit_cost || prod.unit_price || prod.price || 0);
+
+      totalStockUnits += qty;
+      totalStockValuation += Math.max(0, qty) * rate;
+
+      if (qty === 0) outOfStockCount++;
+      else if (qty <= minQty) lowStockCount++;
+    });
+
+    return { totalStockUnits, lowStockCount, outOfStockCount, totalStockValuation, totalItems: stock.length };
+  }, [stock, products]);
+
+  // Filtered Stock Items
+  const filteredStock = useMemo(() => {
+    return stock.filter(s => {
+      const prod = s.products || (products || []).find(p => p.product_id === s.product_id) || {};
+      const prodName = (prod.product_name || s.product_id || '').toLowerCase();
+      const stockId = (s.stock_id || '').toLowerCase();
+      const location = (s.location || '').toLowerCase();
+
+      const matchesSearch = prodName.includes(searchTerm.toLowerCase()) || stockId.includes(searchTerm.toLowerCase()) || location.includes(searchTerm.toLowerCase());
+
+      const qty = Number(s.quantity || 0);
+      const minQty = Number(s.min_quantity || 10);
+
+      if (stockFilterMode === 'low_stock') return matchesSearch && qty > 0 && qty <= minQty;
+      if (stockFilterMode === 'out_of_stock') return matchesSearch && qty === 0;
+      return matchesSearch;
+    });
+  }, [stock, products, searchTerm, stockFilterMode]);
 
   // Compute full audit movement ledger for the selected product
   const movementLedger = useMemo(() => {
@@ -98,14 +142,24 @@ export const StockModule = ({
   }, [movementLedger]);
 
   return (
-    <div style={cardStyle}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
-        <h2 style={{ fontSize: '1.25rem', margin: 0 }}>Inventory Stock & Audit Ledger</h2>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      
+      {/* Header & Action Row */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+        <div>
+          <h2 style={{ fontSize: '1.35rem', margin: 0, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Package size={22} color="#f59e0b" /> Inventory Stock & Movement Ledger
+          </h2>
+          <p style={{ color: '#64748b', fontSize: '0.825rem', margin: '0.2rem 0 0 0' }}>
+            Track warehouse quantities, min-stock reorder levels, and real-time movement history.
+          </p>
+        </div>
+
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           {printStockTable && (
             <button
               onClick={printStockTable}
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', background: '#f1f5f9', color: '#0f172a', border: '1px solid #cbd5e1', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#f1f5f9', color: '#0f172a', border: '1px solid #cbd5e1', borderRadius: '8px', cursor: 'pointer', fontWeight: '700', fontSize: '0.825rem' }}
               title="Print Stock Table"
             >
               <Printer size={16} /> Print Stock
@@ -113,15 +167,86 @@ export const StockModule = ({
           )}
         </div>
       </div>
+
+      {/* Directory Metrics Summary Cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.85rem' }}>
+        <div style={{ backgroundColor: 'white', padding: '0.85rem 1rem', borderRadius: '10px', border: '1px solid #e2e8f0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)' }}>
+          <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>Total Warehouse Stock</span>
+          <strong style={{ display: 'block', fontSize: '1.25rem', color: '#0f172a' }}>{metrics.totalStockUnits} Units</strong>
+          <span style={{ fontSize: '0.725rem', color: '#64748b' }}>Across {metrics.totalItems} Items</span>
+        </div>
+
+        <div style={{ backgroundColor: 'white', padding: '0.85rem 1rem', borderRadius: '10px', border: '1px solid #e2e8f0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)' }}>
+          <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>Total Stock Valuation</span>
+          <strong style={{ display: 'block', fontSize: '1.25rem', color: '#10b981' }}>
+            ₹{metrics.totalStockValuation.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+          </strong>
+          <span style={{ fontSize: '0.725rem', color: '#10b981', fontWeight: 600 }}>Est. Inventory Value</span>
+        </div>
+
+        <div 
+          onClick={() => setStockFilterMode(stockFilterMode === 'low_stock' ? 'all' : 'low_stock')}
+          style={{ backgroundColor: metrics.lowStockCount > 0 ? '#fffbeb' : 'white', padding: '0.85rem 1rem', borderRadius: '10px', border: `1px solid ${metrics.lowStockCount > 0 ? '#fde68a' : '#e2e8f0'}`, cursor: 'pointer' }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.75rem', color: metrics.lowStockCount > 0 ? '#b45309' : '#64748b', fontWeight: 600 }}>Low Stock Alert (&le; Min)</span>
+            {metrics.lowStockCount > 0 && <AlertTriangle size={15} color="#d97706" />}
+          </div>
+          <strong style={{ display: 'block', fontSize: '1.25rem', color: metrics.lowStockCount > 0 ? '#b45309' : '#0f172a' }}>{metrics.lowStockCount} Items</strong>
+          <span style={{ fontSize: '0.725rem', color: '#d97706', fontWeight: 600 }}>
+            {stockFilterMode === 'low_stock' ? '✓ Filter Active' : 'Click to filter low stock'}
+          </span>
+        </div>
+      </div>
+
+      {/* Search & Filter Row */}
+      <div style={{ ...cardStyle, padding: '0.85rem 1rem' }}>
+        <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ position: 'relative', flex: '1', minWidth: '220px' }}>
+            <Search size={16} color="#94a3b8" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
+            <input 
+              type="text" 
+              placeholder="Search stock by product name, stock ID, or location..." 
+              style={{ ...inputStyle, paddingLeft: '2.25rem', marginBottom: 0 }} 
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+
+          <div style={{ display: 'flex', gap: '0.25rem', background: '#f1f5f9', padding: '3px', borderRadius: '8px' }}>
+            <button
+              type="button"
+              onClick={() => setStockFilterMode('all')}
+              style={{ padding: '0.35rem 0.65rem', borderRadius: '6px', border: 'none', background: stockFilterMode === 'all' ? 'white' : 'none', color: stockFilterMode === 'all' ? '#0f172a' : '#64748b', fontWeight: 700, fontSize: '0.775rem', cursor: 'pointer' }}
+            >
+              All ({stock.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setStockFilterMode('low_stock')}
+              style={{ padding: '0.35rem 0.65rem', borderRadius: '6px', border: 'none', background: stockFilterMode === 'low_stock' ? '#fffbeb' : 'none', color: stockFilterMode === 'low_stock' ? '#b45309' : '#64748b', fontWeight: 700, fontSize: '0.775rem', cursor: 'pointer' }}
+            >
+              ⚠️ Low Stock ({metrics.lowStockCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setStockFilterMode('out_of_stock')}
+              style={{ padding: '0.35rem 0.65rem', borderRadius: '6px', border: 'none', background: stockFilterMode === 'out_of_stock' ? '#fef2f2' : 'none', color: stockFilterMode === 'out_of_stock' ? '#dc2626' : '#64748b', fontWeight: 700, fontSize: '0.775rem', cursor: 'pointer' }}
+            >
+              🚫 Out of Stock ({metrics.outOfStockCount})
+            </button>
+          </div>
+        </div>
+      </div>
       
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '1.25rem' }}>
-        {stock.map((s, idx) => {
+      {/* Stock Cards Grid */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(310px, 1fr))', gap: '1rem' }}>
+        {filteredStock.map((s, idx) => {
           const prod = s.products || (products || []).find(p => p.product_id === s.product_id) || {};
           const productName = prod.product_name || s.product_id;
           const reorderLevel = prod.reorder_level || s.min_quantity || 10;
           const isLow = Number(s.quantity || 0) <= Number(reorderLevel);
 
-          // Resolve supplier for low stock quick call
           const supplier = (suppliers || []).find(sup => sup.supplier_id === prod.supplier_id);
           const supplierPhone = supplier?.supp_comp_no || supplier?.supp_comp_person_no;
 
@@ -136,27 +261,28 @@ export const StockModule = ({
               status={isLow ? 'Low Stock' : 'In Stock'}
               statusColor={isLow ? '#ef4444' : '#10b981'}
               action={
-                <div style={{ display: 'flex', gap: '0.5rem', width: '100%', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '0.4rem', width: '100%', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
                   {isLow && supplierPhone ? (
                     <a
                       href={`tel:${supplierPhone}`}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', backgroundColor: '#22c55e', color: 'white', padding: '5px 10px', borderRadius: '6px', textDecoration: 'none', fontWeight: 'bold', fontSize: '0.75rem', boxShadow: '0 2px 4px rgba(34,197,94,0.3)' }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', backgroundColor: '#10b981', color: 'white', padding: '4px 8px', borderRadius: '6px', textDecoration: 'none', fontWeight: 700, fontSize: '0.75rem', boxShadow: '0 2px 4px rgba(16,185,129,0.2)' }}
                     >
-                      <Phone size={13} /> Call Supplier
+                      <Phone size={12} /> Call Supplier
                     </a>
                   ) : (
                     <div />
                   )}
                   <button
                     onClick={(e) => { e.stopPropagation(); setSelectedStockItem(s); }}
-                    style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '5px 10px', color: '#1e293b', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.75rem', fontWeight: 600 }}
+                    style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '4px 8px', color: '#1e293b', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.75rem', fontWeight: 700 }}
                   >
-                    <History size={14} color="#3b82f6" /> Audit Log
+                    <History size={13} color="#3b82f6" /> Audit Log
                   </button>
                 </div>
               }
               details={[
                 { label: 'Current Qty', value: `${s.quantity} units`, color: isLow ? '#ef4444' : '#10b981' },
+                { label: 'Est. Valuation', value: `₹${(Math.max(0, s.quantity) * Number(prod.selling_rate || prod.purchase_rate || prod.unit_cost || prod.unit_price || prod.price || 0)).toLocaleString('en-IN')}`, color: '#10b981' },
                 { label: 'Warehouse', value: s.location || 'Main Warehouse' },
                 { label: 'Assigned Supplier', value: supplier?.supp_comp_name || 'Not Assigned' }
               ]}
@@ -164,7 +290,12 @@ export const StockModule = ({
           );
         })}
       </div>
-      {stock.length === 0 && <p style={{ padding: '1rem', color: '#64748b' }}>No stock records found.</p>}
+
+      {filteredStock.length === 0 && (
+        <div style={{ padding: '2.5rem', textAlign: 'center', color: '#64748b', border: '1px dashed #cbd5e1', borderRadius: '10px', backgroundColor: 'white' }}>
+          No stock records found matching your criteria.
+        </div>
+      )}
 
       {/* Stock Movement Audit Ledger Modal */}
       {selectedStockItem && (
@@ -263,4 +394,3 @@ export const StockModule = ({
 };
 
 export default StockModule;
-

@@ -40,13 +40,24 @@ const styles = StyleSheet.create({
     border: '1px solid #e2e8f0',
     borderRadius: 8,
     padding: 10,
-    marginBottom: 15
+    marginBottom: 15,
+    backgroundColor: '#ffffff'
+  },
+  imageWrapper: {
+    width: '100%',
+    height: 120,
+    backgroundColor: '#f8fafc',
+    borderRadius: 6,
+    border: '1px solid #edf2f7',
+    marginBottom: 8,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   productImage: {
     width: '100%',
-    height: 120,
-    objectFit: 'contain',
-    marginBottom: 10
+    height: '100%',
+    objectFit: 'contain'
   },
   productTitle: {
     fontSize: 12,
@@ -98,7 +109,9 @@ export const CatalogDocument = ({ products, logoBase64, showPrice = true }) => (
           
           return (
             <View key={product.product_id || index} style={styles.card} wrap={false}>
-              <Image src={imgUrl} style={styles.productImage} />
+              <View style={styles.imageWrapper}>
+                <Image src={imgUrl} style={styles.productImage} />
+              </View>
               
               {product.badge && <Text style={styles.badge}>{product.badge}</Text>}
               

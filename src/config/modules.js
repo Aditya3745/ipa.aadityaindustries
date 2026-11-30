@@ -1,6 +1,6 @@
 import { 
   BarChart2, Box, Users, ShoppingCart, Package, Factory, 
-  Store, PieChart, Calculator, Shield, Info, PhoneCall, Scissors
+  Store, PieChart, Calculator, Shield, Info, PhoneCall, Scissors, Smartphone
 } from 'lucide-react';
 
 export const MODULES_CONFIG = [
@@ -17,6 +17,8 @@ export const MODULES_CONFIG = [
   { id: 'accounts', label: 'Accounts', icon: Calculator, color: '#10b981' },
   { id: 'employee', label: 'Employee', icon: Users, color: '#f97316' },
   { id: 'users', label: 'Users', icon: Shield, color: '#4f46e5' },
+  { id: 'devices', label: 'Logged Devices', icon: Smartphone, color: '#8b5cf6' },
   { id: 'about', label: 'About', icon: Info, color: '#3b82f6' },
   { id: 'followup', label: 'Follow-up', icon: PhoneCall, color: '#6366f1' },
 ];
+

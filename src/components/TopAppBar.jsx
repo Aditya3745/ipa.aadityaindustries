@@ -56,12 +56,14 @@ const TopAppBar = ({ toggleDrawer }) => {
 
     // 1. Follow-up Calls
     followups.forEach((f) => {
+      const loc = f.location || (f.notes?.match(/(?:\[?📍\s*Location:\s*([^\]\n\r]+)\]?)|(?:^|\n)Location:\s*([^\n\r]+)/i)?.[1] || '');
+      const locStr = loc ? ` • 📍 ${loc}` : '';
       if (f.next_followup_date === t && f.status !== 'nahi_aayega') {
         items.push({
           id: `f_today_${f.id}`,
           type: 'followup',
           title: `📞 Follow-up Call: ${f.customer_name}`,
-          desc: `Call scheduled for today${f.contact_number ? ` (${f.contact_number})` : ''}`,
+          desc: `Call scheduled for today${f.contact_number ? ` (${f.contact_number})` : ''}${locStr}`,
           time: 'Today',
           path: '/admin/dashboard?module=followup',
           color: '#d97706',
@@ -74,7 +76,7 @@ const TopAppBar = ({ toggleDrawer }) => {
           id: `f_overdue_${f.id}`,
           type: 'followup',
           title: `⚠️ Overdue Follow-up: ${f.customer_name}`,
-          desc: `Missed follow-up call on ${f.next_followup_date}`,
+          desc: `Missed follow-up call on ${f.next_followup_date}${locStr}`,
           time: 'Overdue',
           path: '/admin/dashboard?module=followup',
           color: '#dc2626',
