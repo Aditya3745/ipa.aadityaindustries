@@ -242,8 +242,8 @@ export const CatalogDocument = ({ products = [], logoBase64, showPrice = true })
 
         <View style={styles.contactInfoBox}>
           <Text style={styles.contactRow}>📍 Works: Aaditya Industries, Industrial Area</Text>
-          <Text style={styles.contactRow}>📞 Contact & Orders: +91 99738 88880 / WhatsApp</Text>
-          <Text style={styles.contactRow}>🌐 Digital Catalog: ipa.aadityaindustries.online</Text>
+          <Text style={styles.contactRow}>📞 Contact & WhatsApp: +91 62027 59310</Text>
+          <Text style={styles.contactRow}>🌐 Website: www.aadityaindustries.online</Text>
         </View>
 
         {!showPrice ? (
@@ -319,7 +319,7 @@ export const CatalogDocument = ({ products = [], logoBase64, showPrice = true })
 
       {/* Running Footer */}
       <View style={styles.footer} fixed>
-        <Text>Aaditya Industries • ipa.aadityaindustries.online</Text>
+        <Text>Aaditya Industries • www.aadityaindustries.online • Mob: +91 62027 59310</Text>
         <Text render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
       </View>
     </Page>
