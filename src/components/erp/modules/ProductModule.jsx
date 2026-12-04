@@ -524,16 +524,7 @@ export const ProductModule = ({ products = [], stock = [], suppliers = [], setMo
       </div>
 
       <div 
-        className="product-module-grid"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: layoutMode === 'compact'
-            ? 'repeat(auto-fill, minmax(210px, 1fr))'
-            : layoutMode === 'list'
-              ? '1fr'
-              : 'repeat(auto-fill, minmax(280px, 1fr))',
-          gap: layoutMode === 'compact' ? '0.85rem' : '1.25rem'
-        }}
+        className={`product-module-grid ${layoutMode === 'compact' ? 'compact' : layoutMode === 'list' ? 'list' : ''}`.trim()}
       >
         {filteredProducts.map((product, index) => {
           const prodId = product.product_id || product.id;
