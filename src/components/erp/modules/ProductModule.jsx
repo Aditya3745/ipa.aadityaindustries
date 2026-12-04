@@ -1,25 +1,121 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { supabase } from '../../../supabase';
-import { Plus, Printer, Share2, CheckSquare, Square, X, MessageCircle } from 'lucide-react';
+import { Plus, Printer, CheckSquare, Square, X, MessageCircle, Search, AlertTriangle, Layers, LayoutGrid, Grid3X3, List } from 'lucide-react';
 import ProductCard from '../../ProductCard';
 import ProductDetailModal from '../../ProductDetailModal';
 import { compressImageToWebP, convertWebPToJpeg } from '../../../utils/imageUtils';
 
 import { getWatermarkLogo, saveOrSharePDF } from '../../../utils/pdfGenerator';
 import { shareMultipleProducts } from '../../../utils/shareUtils';
+import { inputStyle as formInputStyle } from '../../../styles/formStyles';
 import toast from 'react-hot-toast';
 
-const cardStyle = { backgroundColor: 'white', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 2px 10px rgba(0,0,0,0.03)' };
+const cardStyle = { backgroundColor: 'white', padding: '1.25rem', borderRadius: '12px', boxShadow: '0 2px 10px rgba(0,0,0,0.03)' };
 
-export const ProductModule = ({ products = [], suppliers = [], setModalConfig }) => {
+const PRODUCT_CATEGORIES = [
+  'Executive Revolving Chair',
+  'Mid Back Revolving Chair',
+  'Visitors Chair',
+  'Counter Chair',
+  'Stool',
+  'Cafe & Restaurant',
+  'Podium',
+  'Writing Chair',
+  'Office Almirah',
+  'Bench-Desk',
+  'Mesh',
+  'Conference',
+  'Library Desks',
+  'Furniture',
+  'Electronics',
+  'Raw Material'
+];
+
+export const ProductModule = ({ products = [], stock = [], suppliers = [], setModalConfig }) => {
   const [previewProduct, setPreviewProduct] = useState(null);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [showPrintMenu, setShowPrintMenu] = useState(false);
   const [showShareMenu, setShowShareMenu] = useState(false);
-  
+
+  // Search & Filter State
+  const [searchTerm, setSearchTerm] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [stockFilter, setStockFilter] = useState('all'); // 'all' | 'in_stock' | 'low_stock' | 'out_of_stock'
+  const [layoutMode, setLayoutMode] = useState(() => localStorage.getItem('catalog_layout_mode') || 'grid');
+
   // Multi-select state
   const [selectedProductIds, setSelectedProductIds] = useState([]);
   const [isSelectionMode, setIsSelectionMode] = useState(false);
+
+  // Combine standard catalog categories with any existing DB product categories
+  const filterCategories = useMemo(() => {
+    const set = new Set(PRODUCT_CATEGORIES);
+    products.forEach(p => {
+      if (p.category && String(p.category).trim()) {
+        set.add(String(p.category).trim());
+      }
+    });
+    return ['all', ...Array.from(set)];
+  }, [products]);
+
+  // Build map of product stock from warehouse stock records
+  const stockMap = useMemo(() => {
+    const map = {};
+    (stock || []).forEach(s => {
+      if (s.product_id) {
+        map[s.product_id] = (map[s.product_id] || 0) + Number(s.quantity || 0);
+      }
+    });
+    return map;
+  }, [stock]);
+
+  // Financial & Stock Metrics
+  const metrics = useMemo(() => {
+    let totalStockValuation = 0;
+    let lowStockCount = 0;
+    let outOfStockCount = 0;
+
+    products.forEach(p => {
+      const pId = p.product_id || p.id;
+      const stockQty = stockMap[pId] !== undefined ? stockMap[pId] : Number(p.stock_count || 0);
+      const rate = Number(p.selling_rate || p.purchase_rate || p.unit_cost || p.unit_price || p.price || 0);
+      const reorder = Number(p.reorder_level) || 0;
+
+      totalStockValuation += Math.max(0, stockQty) * rate;
+      if (stockQty === 0) outOfStockCount++;
+      else if (reorder > 0 && stockQty <= reorder) lowStockCount++;
+    });
+
+    return { totalStockValuation, lowStockCount, outOfStockCount, totalProducts: products.length };
+  }, [products, stockMap]);
+
+  // Filtered Products
+  const filteredProducts = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return products.filter(p => {
+      const nameMatch = !q ||
+        (p.product_name || p.title || '').toLowerCase().includes(q) ||
+        (p.product_id || '').toLowerCase().includes(q) ||
+        (p.category || '').toLowerCase().includes(q) ||
+        (p.product_type || '').toLowerCase().includes(q) ||
+        (p.hsn_code || '').toLowerCase().includes(q) ||
+        (p.materials || '').toLowerCase().includes(q) ||
+        (p.description || '').toLowerCase().includes(q);
+
+      const categoryMatch = selectedCategory === 'all' || String(p.category || '').trim() === selectedCategory;
+
+      let stockMatch = true;
+      const pId = p.product_id || p.id;
+      const stockQty = stockMap[pId] !== undefined ? stockMap[pId] : Number(p.stock_count || 0);
+      const reorder = Number(p.reorder_level) || 0;
+
+      if (stockFilter === 'in_stock') stockMatch = stockQty > 0;
+      else if (stockFilter === 'low_stock') stockMatch = stockQty > 0 && reorder > 0 && stockQty <= reorder;
+      else if (stockFilter === 'out_of_stock') stockMatch = stockQty === 0;
+
+      return nameMatch && categoryMatch && stockMatch;
+    });
+  }, [products, stockMap, searchTerm, selectedCategory, stockFilter]);
 
   const toggleProductSelection = (id) => {
     setSelectedProductIds(prev => {
@@ -35,11 +131,11 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
   };
 
   const toggleSelectAll = () => {
-    if (selectedProductIds.length === products.length) {
+    if (selectedProductIds.length === filteredProducts.length && filteredProducts.length > 0) {
       setSelectedProductIds([]);
       setIsSelectionMode(false);
     } else {
-      setSelectedProductIds(products.map(p => p.product_id || p.id));
+      setSelectedProductIds(filteredProducts.map(p => p.product_id || p.id));
       setIsSelectionMode(true);
     }
   };
@@ -69,7 +165,7 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
       toast.loading("Preparing catalog images...", { id: "catalog-toast" });
       const targetProducts = selectedProductIds.length > 0 
         ? products.filter(p => selectedProductIds.includes(p.product_id || p.id))
-        : products;
+        : filteredProducts;
 
       const preparedProducts = await Promise.all(
         targetProducts.map(async (p) => {
@@ -99,15 +195,17 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
   };
 
   return (
-    <div style={cardStyle}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }} className="hide-on-print">
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+      {/* Header & Quick Action Row */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }} className="hide-on-print">
         <div>
-          <h2 style={{ fontSize: '1.25rem', margin: 0 }}>Product Catalog</h2>
-          {selectedProductIds.length > 0 && (
-            <span style={{ fontSize: '0.8rem', color: '#6366f1', fontWeight: 'bold' }}>
-              {selectedProductIds.length} of {products.length} products selected
-            </span>
-          )}
+          <h2 style={{ fontSize: '1.35rem', margin: 0, fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <Layers size={22} color="#0f6e56" /> Product Catalog & Inventory
+          </h2>
+          <p style={{ color: '#64748b', fontSize: '0.825rem', margin: '0.2rem 0 0 0' }}>
+            {filteredProducts.length} of {products.length} items shown
+            {selectedProductIds.length > 0 && ` • ${selectedProductIds.length} selected`}
+          </p>
         </div>
 
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -131,8 +229,8 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
               border: `1px solid ${isSelectionMode ? '#a5b4fc' : '#cbd5e1'}`, 
               borderRadius: '8px', 
               cursor: 'pointer', 
-              fontWeight: '600',
-              fontSize: '0.875rem' 
+              fontWeight: '700',
+              fontSize: '0.825rem' 
             }}
           >
             {isSelectionMode ? <CheckSquare size={16} color="#4338ca" /> : <Square size={16} />} 
@@ -148,24 +246,24 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
                   display: 'flex', 
                   alignItems: 'center', 
                   gap: '0.4rem', 
-                  padding: '0.5rem 1rem', 
+                  padding: '0.5rem 0.9rem', 
                   background: '#25D366', 
                   color: 'white', 
                   border: 'none', 
                   borderRadius: '8px', 
                   cursor: 'pointer', 
-                  fontWeight: 'bold',
+                  fontWeight: '700',
                   boxShadow: '0 2px 8px rgba(37,211,102,0.3)',
-                  fontSize: '0.875rem' 
+                  fontSize: '0.825rem' 
                 }}
               >
-                <MessageCircle size={16} /> Share to WhatsApp ({selectedProductIds.length}) ▾
+                <MessageCircle size={16} /> Share ({selectedProductIds.length}) ▾
               </button>
               {showShareMenu && (
                 <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, background: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', zIndex: 100, minWidth: '200px', overflow: 'hidden' }}>
                   <button
                     onClick={() => handleBatchShare(true)}
-                    style={{ width: '100%', padding: '0.75rem 1rem', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: '0.875rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem', borderBottom: '1px solid #f1f5f9' }}
+                    style={{ width: '100%', padding: '0.75rem 1rem', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: '0.825rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem', borderBottom: '1px solid #f1f5f9' }}
                     onMouseEnter={e => e.currentTarget.style.background = '#f8fafc'}
                     onMouseLeave={e => e.currentTarget.style.background = 'none'}
                   >
@@ -173,7 +271,7 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
                   </button>
                   <button
                     onClick={() => handleBatchShare(false)}
-                    style={{ width: '100%', padding: '0.75rem 1rem', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: '0.875rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                    style={{ width: '100%', padding: '0.75rem 1rem', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: '0.825rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
                     onMouseEnter={e => e.currentTarget.style.background = '#f8fafc'}
                     onMouseLeave={e => e.currentTarget.style.background = 'none'}
                   >
@@ -189,7 +287,7 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
             <button
               onClick={() => setShowPrintMenu(prev => !prev)}
               disabled={isGeneratingPdf}
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', background: '#f1f5f9', color: '#0f172a', border: '1px solid #cbd5e1', borderRadius: '8px', cursor: isGeneratingPdf ? 'not-allowed' : 'pointer', fontWeight: 'bold' }}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 0.9rem', background: '#f1f5f9', color: '#0f172a', border: '1px solid #cbd5e1', borderRadius: '8px', cursor: isGeneratingPdf ? 'not-allowed' : 'pointer', fontWeight: '700', fontSize: '0.825rem' }}
             >
               <Printer size={16} /> {isGeneratingPdf ? 'Generating...' : (selectedProductIds.length > 0 ? `Print PDF (${selectedProductIds.length}) ▾` : 'Print Catalog ▾')}
             </button>
@@ -197,7 +295,7 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
               <div style={{ position: 'absolute', top: 'calc(100% + 4px)', right: 0, background: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.12)', zIndex: 100, minWidth: '190px', overflow: 'hidden' }}>
                 <button
                   onClick={() => handlePrintCatalog(true)}
-                  style={{ width: '100%', padding: '0.75rem 1rem', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: '0.875rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem', borderBottom: '1px solid #f1f5f9' }}
+                  style={{ width: '100%', padding: '0.75rem 1rem', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: '0.825rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem', borderBottom: '1px solid #f1f5f9' }}
                   onMouseEnter={e => e.currentTarget.style.background = '#f8fafc'}
                   onMouseLeave={e => e.currentTarget.style.background = 'none'}
                 >
@@ -205,7 +303,7 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
                 </button>
                 <button
                   onClick={() => handlePrintCatalog(false)}
-                  style={{ width: '100%', padding: '0.75rem 1rem', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: '0.875rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+                  style={{ width: '100%', padding: '0.75rem 1rem', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', fontSize: '0.825rem', fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem' }}
                   onMouseEnter={e => e.currentTarget.style.background = '#f8fafc'}
                   onMouseLeave={e => e.currentTarget.style.background = 'none'}
                 >
@@ -214,7 +312,156 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
               </div>
             )}
           </div>
-          <button onClick={() => setModalConfig({ isOpen: true, type: 'product' })} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 1rem', background: 'var(--primary)', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold' }}><Plus size={16} /> Add</button>
+
+          <button 
+            onClick={() => setModalConfig({ isOpen: true, type: 'product' })} 
+            style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', padding: '0.5rem 1rem', background: 'var(--primary, #0f6e56)', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: '700', fontSize: '0.85rem' }}
+          >
+            <Plus size={16} /> Add Product
+          </button>
+        </div>
+      </div>
+
+      {/* Catalog Quick Summary Stats */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '0.85rem' }} className="hide-on-print">
+        <div style={{ backgroundColor: 'white', padding: '0.85rem 1rem', borderRadius: '10px', border: '1px solid #e2e8f0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)' }}>
+          <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>Total Products</span>
+          <strong style={{ display: 'block', fontSize: '1.25rem', color: '#0f172a' }}>{metrics.totalProducts}</strong>
+          <span style={{ fontSize: '0.725rem', color: '#64748b' }}>In Catalog</span>
+        </div>
+
+        <div style={{ backgroundColor: 'white', padding: '0.85rem 1rem', borderRadius: '10px', border: '1px solid #e2e8f0', boxShadow: '0 1px 4px rgba(0,0,0,0.02)' }}>
+          <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>Total Stock Valuation</span>
+          <strong style={{ display: 'block', fontSize: '1.25rem', color: '#0f6e56' }}>
+            ₹{Math.round(metrics.totalStockValuation).toLocaleString('en-IN')}
+          </strong>
+          <span style={{ fontSize: '0.725rem', color: '#10b981', fontWeight: 600 }}>Selling value</span>
+        </div>
+
+        <div 
+          onClick={() => setStockFilter(stockFilter === 'low_stock' ? 'all' : 'low_stock')}
+          style={{ backgroundColor: metrics.lowStockCount > 0 ? '#fffbeb' : 'white', padding: '0.85rem 1rem', borderRadius: '10px', border: `1px solid ${metrics.lowStockCount > 0 ? '#fde68a' : '#e2e8f0'}`, cursor: 'pointer' }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: '0.75rem', color: metrics.lowStockCount > 0 ? '#b45309' : '#64748b', fontWeight: 600 }}>Low Stock Alert</span>
+            {metrics.lowStockCount > 0 && <AlertTriangle size={15} color="#d97706" />}
+          </div>
+          <strong style={{ display: 'block', fontSize: '1.25rem', color: metrics.lowStockCount > 0 ? '#b45309' : '#0f172a' }}>
+            {metrics.lowStockCount} Items
+          </strong>
+          <span style={{ fontSize: '0.725rem', color: '#d97706', fontWeight: 600 }}>
+            {stockFilter === 'low_stock' ? '✓ Filter Active (click to reset)' : 'Click to filter low stock'}
+          </span>
+        </div>
+      </div>
+
+      {/* Search & Filter Bar */}
+      <div style={{ ...cardStyle, padding: '0.9rem 1rem' }} className="hide-on-print">
+        <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ position: 'relative', flex: '1', minWidth: '220px' }}>
+            <Search size={16} color="#94a3b8" style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)' }} />
+            <input 
+              type="text" 
+              placeholder="Search by name, SKU, category, HSN, or description..." 
+              style={{ ...formInputStyle, paddingLeft: '2.25rem', paddingRight: searchTerm ? '2rem' : '0.75rem', marginBottom: 0 }} 
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm('')}
+                style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', display: 'flex', alignItems: 'center' }}
+                title="Clear search"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            {/* Category Filter */}
+            <select
+              style={{ padding: '0.55rem 0.85rem', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.825rem', backgroundColor: 'white', color: '#0f172a' }}
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value)}
+            >
+              <option value="all">All Categories</option>
+              {filterCategories.filter(c => c !== 'all').map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+
+            {/* Stock Filter */}
+            <select
+              style={{ padding: '0.55rem 0.85rem', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '0.825rem', backgroundColor: 'white', color: '#0f172a' }}
+              value={stockFilter}
+              onChange={(e) => setStockFilter(e.target.value)}
+            >
+              <option value="all">All Stock Status</option>
+              <option value="in_stock">In Stock (&gt;0)</option>
+              <option value="low_stock">Low Stock (≤ Reorder)</option>
+              <option value="out_of_stock">Out of Stock (0)</option>
+            </select>
+
+            {/* Layout Mode Switcher */}
+            <div style={{ display: 'flex', gap: '2px', backgroundColor: '#f1f5f9', padding: '3px', borderRadius: '8px', border: '1px solid #cbd5e1' }}>
+              <button
+                type="button"
+                onClick={() => { setLayoutMode('grid'); localStorage.setItem('catalog_layout_mode', 'grid'); }}
+                title="Grid View"
+                style={{
+                  padding: '4px 7px',
+                  border: 'none',
+                  borderRadius: '5px',
+                  backgroundColor: layoutMode === 'grid' ? 'white' : 'transparent',
+                  color: layoutMode === 'grid' ? '#0f6e56' : '#64748b',
+                  boxShadow: layoutMode === 'grid' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center'
+                }}
+              >
+                <LayoutGrid size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => { setLayoutMode('compact'); localStorage.setItem('catalog_layout_mode', 'compact'); }}
+                title="Compact Grid"
+                style={{
+                  padding: '4px 7px',
+                  border: 'none',
+                  borderRadius: '5px',
+                  backgroundColor: layoutMode === 'compact' ? 'white' : 'transparent',
+                  color: layoutMode === 'compact' ? '#0f6e56' : '#64748b',
+                  boxShadow: layoutMode === 'compact' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center'
+                }}
+              >
+                <Grid3X3 size={15} />
+              </button>
+              <button
+                type="button"
+                onClick={() => { setLayoutMode('list'); localStorage.setItem('catalog_layout_mode', 'list'); }}
+                title="List View"
+                style={{
+                  padding: '4px 7px',
+                  border: 'none',
+                  borderRadius: '5px',
+                  backgroundColor: layoutMode === 'list' ? 'white' : 'transparent',
+                  color: layoutMode === 'list' ? '#0f6e56' : '#64748b',
+                  boxShadow: layoutMode === 'list' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center'
+                }}
+              >
+                <List size={15} />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -229,7 +476,6 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
           color: 'white',
           padding: '0.75rem 1.25rem',
           borderRadius: '12px',
-          marginBottom: '1.25rem',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -242,7 +488,7 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
               onClick={toggleSelectAll}
               style={{ background: 'rgba(255,255,255,0.15)', color: 'white', border: 'none', padding: '0.4rem 0.8rem', borderRadius: '6px', fontSize: '0.8rem', fontWeight: '600', cursor: 'pointer' }}
             >
-              {selectedProductIds.length === products.length ? 'Deselect All' : 'Select All'}
+              {selectedProductIds.length === filteredProducts.length && filteredProducts.length > 0 ? 'Deselect All' : 'Select All Filtered'}
             </button>
             <span style={{ fontSize: '0.9rem', fontWeight: '600' }}>
               ✓ <strong style={{ color: '#818cf8' }}>{selectedProductIds.length}</strong> items selected
@@ -273,19 +519,32 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
         </div>
       )}
       
-      <div className="catalog-cover">
+      <div className="catalog-cover hide-on-print">
         <img src="/logo.png" alt="Aaditya Industries Logo" style={{ maxWidth: '400px', width: '80%', height: 'auto' }} />
       </div>
 
-      <div className="product-module-grid">
-        {products.map((product, index) => {
+      <div 
+        className="product-module-grid"
+        style={{
+          display: 'grid',
+          gridTemplateColumns: layoutMode === 'compact'
+            ? 'repeat(auto-fill, minmax(210px, 1fr))'
+            : layoutMode === 'list'
+              ? '1fr'
+              : 'repeat(auto-fill, minmax(280px, 1fr))',
+          gap: layoutMode === 'compact' ? '0.85rem' : '1.25rem'
+        }}
+      >
+        {filteredProducts.map((product, index) => {
           const prodId = product.product_id || product.id;
           const isSelected = selectedProductIds.includes(prodId);
           return (
             <ProductCard
               key={prodId}
               index={index}
-              isCompact={true}
+              isCompact={layoutMode === 'compact'}
+              layoutMode={layoutMode}
+              showErpRates={true}
               onEdit={() => setModalConfig({ isOpen: true, type: 'product', editData: product })}
               title={product.title || product.product_name}
               description={product.description}
@@ -296,7 +555,7 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
               dimensions={product.dimensions}
               weight_capacity={product.weight_capacity}
               colors={product.colors}
-              stock_count={product.stock_count}
+              stock_count={stockMap[prodId] !== undefined ? stockMap[prodId] : (product.stock_count ?? 0)}
               model_3d_url={product.model_3d_url}
               onClick={() => setPreviewProduct(product)}
               productData={product}
@@ -307,10 +566,13 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
           );
         })}
       </div>
-      {products.length === 0 && <p style={{ padding: '1rem', color: '#64748b' }}>No products found.</p>}
+      {filteredProducts.length === 0 && (
+        <div style={{ padding: '2.5rem 1rem', textAlign: 'center', color: '#64748b', border: '1px dashed #cbd5e1', borderRadius: '12px', backgroundColor: 'white' }}>
+          No products found matching your search or filter.
+        </div>
+      )}
 
       {previewProduct && (
-
         <ProductDetailModal 
           product={previewProduct} 
           suppliers={suppliers}
@@ -324,7 +586,7 @@ export const ProductModule = ({ products = [], suppliers = [], setModalConfig })
 export const ProductModal = ({ onClose, editData, onSuccess, suppliers = [] }) => {
   const [formData, setFormData] = useState(editData || { 
     product_name: '', 
-    category: 'Furniture', 
+    category: 'Executive Revolving Chair', 
     product_type: 'Chair',
     unit: 'Piece',
     stock_count: 0,
@@ -524,10 +786,13 @@ export const ProductModal = ({ onClose, editData, onSuccess, suppliers = [] }) =
             </div>
             <div>
               <label style={labelStyle}>Category:</label>
-              <select style={inputStyle} value={formData.category} onChange={e => setFormData({...formData, category: e.target.value})}>
-                <option value="Furniture">Furniture</option>
-                <option value="Electronics">Electronics</option>
-                <option value="Raw Material">Raw Material</option>
+              <select style={inputStyle} value={formData.category || ''} onChange={e => setFormData({...formData, category: e.target.value})}>
+                {formData.category && !PRODUCT_CATEGORIES.includes(formData.category) && (
+                  <option value={formData.category}>{formData.category}</option>
+                )}
+                {PRODUCT_CATEGORIES.map(cat => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
               </select>
             </div>
           </div>

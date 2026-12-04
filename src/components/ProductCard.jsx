@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Box, Image, Edit2, Share2, Check } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Box, Image, Edit2, Share2, Check, MessageSquare } from 'lucide-react';
 
 import styles from './ProductCard.module.css';
 import { shareProduct } from '../utils/shareUtils';
@@ -15,7 +15,7 @@ const ProductCard = ({
   dimensions, 
   weight_capacity, 
   colors, 
-  index, 
+  index = 0, 
   stock_count, 
   model_3d_url, 
   onEdit, 
@@ -23,7 +23,10 @@ const ProductCard = ({
   productData,
   isSelected,
   onToggleSelect,
-  isSelectionMode
+  isSelectionMode,
+  isCompact = false,
+  layoutMode = 'grid',
+  showErpRates = false
 }) => {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [showSpecs, setShowSpecs] = useState(false);
@@ -55,6 +58,21 @@ const ProductCard = ({
     }
   };
 
+  const handleWhatsAppQuickShare = (e) => {
+    e.stopPropagation();
+    const prodName = title || productData?.product_name || 'Product';
+    const rateVal = Number(productData?.selling_rate || productData?.price || 0);
+    const rate = rateVal > 0 ? `₹${rateVal.toLocaleString('en-IN')}` : '';
+    const text = `Namaste ji 🙏\nAaditya Industries ki taraf se product details:\n\n` +
+      `📦 *${prodName}*\n` +
+      (rate ? `💰 Price: *${rate} / ${productData?.unit || 'Piece'}*\n` : '') +
+      (materials ? `• Materials: ${materials}\n` : '') +
+      (dimensions ? `• Dimensions: ${dimensions}\n` : '') +
+      `Kripya reply karke query ya order confirm karein. Dhanyawad!\n*Aaditya Industries*`;
+
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+  };
+
   const handleCardClick = (e) => {
     if (isSelectionMode && onToggleSelect) {
       onToggleSelect();
@@ -63,17 +81,25 @@ const ProductCard = ({
     }
   };
 
+  const sellingRate = productData?.selling_rate !== undefined && productData?.selling_rate !== null && Number(productData.selling_rate) > 0
+    ? Number(productData.selling_rate)
+    : (productData?.price && Number(productData.price) > 0 ? Number(productData.price) : null);
+  const purchaseRate = productData?.purchase_rate !== undefined && productData?.purchase_rate !== null && Number(productData.purchase_rate) > 0
+    ? Number(productData.purchase_rate)
+    : null;
+  const isList = layoutMode === 'list';
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 16 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-50px" }}
-      transition={{ duration: 0.5, delay: index * 0.1 }}
-      className={styles.card}
+      viewport={{ once: true, margin: "-40px" }}
+      transition={{ duration: 0.3, delay: Math.min(0.2, index * 0.03) }}
+      className={`${styles.card} ${isCompact ? styles.compactCard : ''} ${isList ? styles.listCard : ''}`}
       onClick={handleCardClick}
       style={{ 
         cursor: 'pointer',
-        border: isSelected ? '2px solid #6366f1' : '1px solid rgba(226, 232, 240, 0.8)',
+        border: isSelected ? '2px solid #6366f1' : '1px solid rgba(226, 232, 240, 0.9)',
         boxShadow: isSelected ? '0 0 16px rgba(99, 102, 241, 0.25)' : undefined,
         transform: isSelected ? 'translateY(-2px)' : undefined,
         transition: 'all 0.2s ease',
@@ -110,13 +136,47 @@ const ProductCard = ({
             {isSelected && <Check size={18} strokeWidth={3} />}
           </div>
         )}
-        {badge && (
+
+        {showErpRates && sellingRate !== null ? (
+          <div style={{
+            position: 'absolute',
+            top: '10px',
+            right: '10px',
+            background: '#0f6e56',
+            color: 'white',
+            padding: '4px 10px',
+            borderRadius: '20px',
+            fontSize: '0.8rem',
+            fontWeight: '800',
+            zIndex: 10,
+            boxShadow: '0 2px 6px rgba(15,110,86,0.3)'
+          }}>
+            ₹{sellingRate.toLocaleString('en-IN')}
+          </div>
+        ) : badge && (
           <div style={{ position: 'absolute', top: '10px', right: '10px', background: 'var(--primary)', color: 'white', padding: '4px 10px', borderRadius: '20px', fontSize: '0.75rem', fontWeight: 'bold', zIndex: 10, boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
             {badge}
           </div>
         )}
-        {category && !onToggleSelect && (
-          <div style={{ position: 'absolute', top: '10px', left: '10px', background: 'rgba(255,255,255,0.9)', color: 'var(--text-primary)', padding: '4px 10px', borderRadius: '4px', fontSize: '0.75rem', fontWeight: '600', zIndex: 10 }}>
+
+        {category && !isSelectionMode && (
+          <div style={{
+            position: 'absolute',
+            top: '10px',
+            left: onToggleSelect ? '46px' : '10px',
+            background: 'rgba(255,255,255,0.92)',
+            color: 'var(--text-primary)',
+            padding: '3px 8px',
+            borderRadius: '4px',
+            fontSize: '0.72rem',
+            fontWeight: '600',
+            zIndex: 10,
+            maxWidth: '52%',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+            boxShadow: '0 1px 3px rgba(0,0,0,0.08)'
+          }}>
             {category}
           </div>
         )}
@@ -126,19 +186,23 @@ const ProductCard = ({
             position: 'absolute',
             bottom: '10px',
             left: '10px',
-            background: stock_count > 10 ? '#10b981' : stock_count > 0 ? '#f59e0b' : '#64748b',
+            background: stock_count > 10 ? '#10b981' : stock_count > 0 ? '#f59e0b' : (showErpRates ? '#ef4444' : '#64748b'),
             color: 'white',
-            padding: '4px 10px',
+            padding: '3px 8px',
             borderRadius: '4px',
-            fontSize: '0.75rem',
-            fontWeight: '600',
-            zIndex: 10
+            fontSize: '0.72rem',
+            fontWeight: '700',
+            zIndex: 10,
+            boxShadow: '0 1px 4px rgba(0,0,0,0.15)'
           }}>
-            {stock_count > 10 ? 'In Stock' : stock_count > 0 ? 'Low Stock' : 'Made to Order'}
+            {showErpRates
+              ? (stock_count > 10 ? `In Stock (${stock_count})` : stock_count > 0 ? `Low Stock (${stock_count})` : 'Out of Stock (0)')
+              : (stock_count > 10 ? 'In Stock' : stock_count > 0 ? 'Low Stock' : 'Made to Order')}
           </div>
         )}
+
         {model_3d_url && (
-          <div style={{ position: 'absolute', top: '10px', right: badge ? '80px' : '10px', zIndex: 11 }}>
+          <div style={{ position: 'absolute', top: '10px', right: (showErpRates && sellingRate !== null) || badge ? '92px' : '10px', zIndex: 11 }}>
             <button
               onClick={(e) => { e.stopPropagation(); setViewMode(prev => prev === 'image' ? '3d' : 'image'); }}
               style={{
@@ -187,7 +251,7 @@ const ProductCard = ({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: 0.25 }}
               className={styles.productImage}
             />
           )}
@@ -214,9 +278,25 @@ const ProductCard = ({
       </div>
 
       <div className={styles.details}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <h3 className={styles.title} style={{ marginBottom: '0.5rem', flex: 1, paddingRight: '0.5rem' }}>{title}</h3>
-          <div style={{ display: 'flex', gap: '0.25rem' }}>
+        {showErpRates && productData?.product_id && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.7rem', color: '#64748b', marginBottom: '0.2rem', fontWeight: 600 }}>
+            <span>{productData.product_id}</span>
+            {productData.hsn_code && <span>HSN: {productData.hsn_code}</span>}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.35rem' }}>
+          <h3 className={styles.title} style={{ marginBottom: '0.4rem', flex: 1 }}>{title}</h3>
+          <div style={{ display: 'flex', gap: '0.2rem', flexShrink: 0 }}>
+            {showErpRates && (
+              <button
+                onClick={handleWhatsAppQuickShare}
+                style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', cursor: 'pointer', color: '#10b981', padding: '4px 6px', borderRadius: '6px', display: 'flex', alignItems: 'center' }}
+                title="Quick WhatsApp Share"
+              >
+                <MessageSquare size={14} />
+              </button>
+            )}
             <button
               onClick={handleShare}
               disabled={isSharing}
@@ -240,23 +320,50 @@ const ProductCard = ({
         {!showSpecs ? (
           <>
             <p className={styles.description}>{description}</p>
-            <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-              {(materials || dimensions || weight_capacity || colors) && (
-                <button onClick={(e) => { e.stopPropagation(); setShowSpecs(true); }} style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', color: '#475569', padding: '0.75rem 1.5rem', borderRadius: '4px', fontWeight: '600', cursor: 'pointer', flex: 1 }}>Specs</button>
-              )}
-            </div>
+            {(materials || dimensions || weight_capacity || colors) && (
+              <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.6rem' }}>
+                <button onClick={(e) => { e.stopPropagation(); setShowSpecs(true); }} style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', color: '#475569', padding: '0.45rem 0.75rem', borderRadius: '6px', fontWeight: '600', fontSize: '0.78rem', cursor: 'pointer', flex: 1 }}>Specs</button>
+              </div>
+            )}
           </>
         ) : (
-          <div style={{ fontSize: '0.875rem', marginBottom: '1rem', background: '#f8fafc', padding: '1rem', borderRadius: '4px' }}>
-            <h4 style={{ margin: '0 0 0.5rem 0' }}>Specifications</h4>
-            <ul style={{ margin: 0, paddingLeft: '1.2rem', color: 'var(--text-secondary)' }}>
+          <div style={{ fontSize: '0.8rem', marginBottom: '0.5rem', background: '#f8fafc', padding: '0.75rem', borderRadius: '6px' }}>
+            <h4 style={{ margin: '0 0 0.4rem 0', fontSize: '0.82rem' }}>Specifications</h4>
+            <ul style={{ margin: 0, paddingLeft: '1.1rem', color: 'var(--text-secondary)' }}>
               {materials && <li><strong>Materials:</strong> {materials}</li>}
               {dimensions && <li><strong>Dimensions:</strong> {dimensions}</li>}
               {weight_capacity && <li><strong>Capacity:</strong> {weight_capacity}</li>}
               {colors && <li><strong>Colors:</strong> {colors}</li>}
             </ul>
-            <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-              <button onClick={(e) => { e.stopPropagation(); setShowSpecs(false); }} style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', color: '#475569', padding: '0.75rem 1.5rem', borderRadius: '4px', fontWeight: '600', cursor: 'pointer', flex: 1 }}>Description</button>
+            <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.6rem' }}>
+              <button onClick={(e) => { e.stopPropagation(); setShowSpecs(false); }} style={{ background: '#f1f5f9', border: '1px solid #cbd5e1', color: '#475569', padding: '0.45rem 0.75rem', borderRadius: '6px', fontWeight: '600', fontSize: '0.78rem', cursor: 'pointer', flex: 1 }}>Description</button>
+            </div>
+          </div>
+        )}
+
+        {showErpRates && (
+          <div style={{
+            marginTop: '0.75rem',
+            paddingTop: '0.6rem',
+            borderTop: '1px dashed #e2e8f0',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '0.5rem',
+            flexWrap: 'wrap'
+          }}>
+            <div>
+              <span style={{ fontSize: '0.68rem', color: '#64748b', display: 'block', fontWeight: 600 }}>SELL RATE</span>
+              <span style={{ fontSize: '0.95rem', fontWeight: 800, color: sellingRate !== null ? '#0f6e56' : '#64748b' }}>
+                {sellingRate !== null ? `₹${sellingRate.toLocaleString('en-IN')}` : 'On Request'}
+                <span style={{ fontSize: '0.72rem', fontWeight: 500, color: '#64748b' }}> / {productData?.unit || 'Piece'}</span>
+              </span>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <span style={{ fontSize: '0.68rem', color: '#64748b', display: 'block', fontWeight: 600 }}>BUY / COST</span>
+              <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#334155' }}>
+                {purchaseRate !== null ? `₹${purchaseRate.toLocaleString('en-IN')}` : '—'}
+              </span>
             </div>
           </div>
         )}

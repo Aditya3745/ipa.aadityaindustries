@@ -1,10 +1,18 @@
 .card {
   background-color: white;
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: hidden;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.03);
   display: flex;
   flex-direction: column;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  border: 1px solid #e2e8f0;
+  position: relative;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 20px -5px rgba(15, 23, 42, 0.1), 0 4px 8px -3px rgba(15, 23, 42, 0.05);
 }
 
 .imageContainer {
@@ -34,10 +42,11 @@
   justify-content: center;
   align-items: center;
   gap: 0.5rem;
+  z-index: 5;
 }
 
 .controlButton {
-  background: rgba(255, 255, 255, 0.8);
+  background: rgba(255, 255, 255, 0.85);
   border: none;
   border-radius: 50%;
   width: 24px;
@@ -69,21 +78,23 @@
 }
 
 .details {
-  padding: 1.5rem;
+  padding: 1rem;
   display: flex;
   flex-direction: column;
   flex-grow: 1;
 }
 
 .title {
-  font-size: 1.25rem;
+  font-size: 1.05rem;
   font-weight: 700;
   color: var(--text-primary);
+  line-height: 1.3;
 }
 
 .description {
   color: var(--text-secondary);
-  font-size: 0.875rem;
+  font-size: 0.825rem;
+  line-height: 1.4;
   flex-grow: 1;
 }
 
@@ -101,12 +112,49 @@
   background-color: var(--primary-hover);
 }
 
+/* Horizontal List Layout Mode */
+.listCard {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.listCard .imageContainer {
+  width: 210px;
+  min-width: 210px;
+  padding-top: 0;
+  height: auto;
+  min-height: 160px;
+}
+
+.listCard .details {
+  padding: 1rem 1.25rem;
+}
+
+.compactCard .details {
+  padding: 0.75rem;
+}
+
+.compactCard .title {
+  font-size: 0.92rem;
+}
+
 @media (max-width: 768px) {
+  .listCard {
+    flex-direction: column;
+  }
+
+  .listCard .imageContainer {
+    width: 100%;
+    min-width: unset;
+    padding-top: 70%;
+  }
+
   .compactCard .details {
-    padding: 0.75rem;
+    padding: 0.7rem;
   }
   .compactCard .title {
-    font-size: 1rem;
+    font-size: 0.9rem;
     margin-bottom: 0.25rem;
   }
   .compactCard .description {
